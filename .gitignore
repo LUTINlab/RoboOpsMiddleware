@@ -44,6 +44,7 @@ srv/_*.py
 *.pyc
 qtcreator-*
 *.user
+.venv/*
 
 /planning/cfg
 /planning/docs
