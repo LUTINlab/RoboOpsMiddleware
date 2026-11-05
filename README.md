@@ -63,6 +63,11 @@ source install/setup.bash
 
 ### 5. Lancer le bridge avec votre robot
 
+**Universel :**
+```bash
+./launcher start
+```
+
 **NAO :**
 ```bash
 ros2 launch ros2_robot_bridge robot_bridge.launch.py \
