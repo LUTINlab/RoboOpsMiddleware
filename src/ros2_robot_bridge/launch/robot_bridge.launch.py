@@ -37,10 +37,10 @@ from launch_ros.actions import Node
 
 
 def _make_nodes(context, *args, **kwargs):
-    robot_type    = LaunchConfiguration("robot_type").perform(context)
-    naoqi_host    = LaunchConfiguration("naoqi_host").perform(context)
-    qt_host       = LaunchConfiguration("qt_host").perform(context)
-    woz_enabled   = LaunchConfiguration("woz").perform(context).lower() == "true"
+    robot_type = LaunchConfiguration("robot_type").perform(context)
+    naoqi_host = LaunchConfiguration("naoqi_host").perform(context)
+    qt_host = LaunchConfiguration("qt_host").perform(context)
+    woz_enabled = LaunchConfiguration("woz").perform(context).lower() == "true"
 
     # Derive namespace from the last octet of the relevant host IP
     host = qt_host if robot_type == "qtrobot" else naoqi_host

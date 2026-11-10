@@ -705,8 +705,9 @@ class QTBridge(RobotBridge):
 
     SUPPORTED_TYPES = ("qtrobot",)
 
-    def __init__(self):
-        super().__init__("qt_bridge")
+    def __init__(self, id: int):
+        node_name = "qt_bridge_" + str(id)
+        super().__init__(node_name)
         self.declare_parameter("qt_host", "192.168.1.101")
         self.declare_parameter("qt_port", 9090)
         # Connection state
@@ -1162,7 +1163,7 @@ class QTBridge(RobotBridge):
 
 def main(args=None):
     rclpy.init(args=args)
-    node = QTBridge()
+    node = QTBridge(0)
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:

@@ -1103,8 +1103,9 @@ class NaoBridge(RobotBridge):
 
     SUPPORTED_TYPES = ("nao", "pepper")
 
-    def __init__(self):
-        super().__init__("nao_bridge")
+    def __init__(self, id: int):
+        node_name = "nao_bridge_" + str(id)
+        super().__init__(node_name)
         # NAOqi connection parameters (set from ROS2 launch args)
         self.declare_parameter("naoqi_host", "192.168.1.100")
         self.declare_parameter("naoqi_port", 9559)
@@ -1751,10 +1752,18 @@ class NaoBridge(RobotBridge):
             if self._is_connection_error(exc):
                 threading.Thread(target=self._reconnect, daemon=True).start()
 
+    def log_warning(self, msg: str):
+        self.get_logger().warning(msg)
+
+    def log_error(self, msg: str):
+        self.get_logger().error(msg)
+
+    def log_info(self, msg: str):
+        self.get_logger().info(msg)
 
 def main(args=None):
     rclpy.init(args=args)
-    node = NaoBridge()
+    node = NaoBridge(0)
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:
