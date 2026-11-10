@@ -110,7 +110,7 @@ QT_TO_NAO_MOTION = {
     "fera_mieux":         "fera_mieux",
     "grandpa":            "grandpa",
     "luxai_en":           "luxai_en",
-    "test":               "test",
+    # "test":               "test",
     "shy":                "think",
     # --- QTrobot emotion subfolder names ---
     "surprised":          "yay",
@@ -223,6 +223,7 @@ LED_COLOR_NAMES = {
     "off":     (  0,   0,   0),
 }
 
+
 def _parse_color(color_str):
     """'#RRGGBB', 'RRGGBB', or named color → (r, g, b) int tuple, or None."""
     s = color_str.strip().lower()
@@ -236,6 +237,7 @@ def _parse_color(color_str):
             pass
     return None
 
+
 # Universal posture name → ALRobotPosture name
 POSTURE_NAMES = {
     "stand":      "Stand",
@@ -248,7 +250,8 @@ POSTURE_NAMES = {
     "lyingbelly": "LyingBelly",
 }
 
-# Custom gesture library. Each entry: list of steps (joints, angles_rad, speed, pause_s).
+# Custom gesture library. Each entry: list of steps
+# (joints, angles_rad, speed, pause_s).
 # Dict entries use {"init", "loop", "cleanup"} for looping gestures.
 GESTURES = {
     # --- Head ---

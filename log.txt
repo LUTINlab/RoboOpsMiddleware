@@ -1,0 +1,315 @@
+[INFO] [launch]: All log files can be found below /home/marceau/.ros/log/2026-11-10-13-24-42-447290-FaitDaurade-36871
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [robot_detector.py-1]: process started with pid [36877]
+[INFO] [nao_bridge.py-2]: process started with pid [36878]
+[INFO] [qt_bridge.py-3]: process started with pid [36879]
+[INFO] [command_dispatcher.py-4]: process started with pid [36880]
+[INFO] [nao_sensors.py-5]: process started with pid [36881]
+[INFO] [woz_node.py-6]: process started with pid [36882]
+[command_dispatcher.py-4] [INFO] [1794313483.602589566] [nao_100.command_dispatcher]: [Dispatcher] Ready.  Waiting for /robot_config ...
+[command_dispatcher.py-4] [INFO] [1794313483.604105511] [nao_100.command_dispatcher]: [Dispatcher] Robot: nao  - READY
+[qt_bridge.py-3] [INFO] [1794313483.613304873] [nao_100.qt_bridge]: [qt_bridge] Waiting for /robot_config ...
+[robot_detector.py-1] [INFO] [1794313483.630699982] [nao_100.robot_detector]: Configured as NAO
+[robot_detector.py-1] [INFO] [1794313483.641441245] [nao_100.robot_detector]: RobotDetector started.
+[nao_sensors.py-5] [INFO] [1794313483.764232362] [nao_100.nao_sensors]: [Sensors] Node started — connecting to robot ...
+[nao_sensors.py-5] [W] 1794313483.765178 36946 qi.path.sdklayout: No Application was created, trying to deduce paths
+[nao_bridge.py-2] [INFO] [1794313483.940254179] [nao_100.nao_bridge]: [nao_bridge] Waiting for /robot_config ...
+[nao_bridge.py-2] [INFO] [1794313484.117252489] [nao_100.nao_bridge]: [nao_bridge] Activated for NAO 
+[nao_bridge.py-2] [INFO] [1794313484.118722390] [nao_100.nao_bridge]: [NaoBridge] Connecting to tcp://192.168.1.100:9559
+[nao_bridge.py-2] [W] 1794313484.119144 37068 qi.path.sdklayout: No Application was created, trying to deduce paths
+[woz_node.py-6]  * Serving Flask app 'woz_node'
+[woz_node.py-6]  * Debug mode: off
+[woz_node.py-6] [INFO] [1794313484.726841125] [nao_100.woz_node]: [WOZ] Web interface → https://192.168.24.94:5555
+[woz_node.py-6] [31m[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.[0m
+[woz_node.py-6]  * Running on all addresses (0.0.0.0)
+[woz_node.py-6]  * Running on https://127.0.0.1:5555
+[woz_node.py-6]  * Running on https://192.168.24.94:5555
+[woz_node.py-6] [33mPress CTRL+C to quit[0m
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:24:52] "[32mGET / HTTP/1.1[0m" 302 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:24:52] "GET /robots HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:24:52] "[36mGET /static/woz.css HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:24:52] "[36mGET /static/jquery-3.5.1.min.js HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:24:52] "GET /robots/scan HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:01] "[32mPOST /robots HTTP/1.1[0m" 302 -
+[woz_node.py-6] [W] 1794313501.451243 37602 qi.path.sdklayout: No Application was created, trying to deduce paths
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:01] "GET /r/0/login HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:01] "[36mGET /static/woz.css HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:01] "[36mGET /static/jquery-3.5.1.min.js HTTP/1.1[0m" 304 -
+[woz_node.py-6] [INFO] [1794313501.682274936] [nao_100.woz_node]: [WOZ] Slot 0 autonomous life already disabled
+[woz_node.py-6] [INFO] [1794313501.741440985] [nao_100.woz_node]: [WOZ] Slot 0 wakeUp done, isWakeUp=True
+[woz_node.py-6] [INFO] [1794313501.814521465] [nao_100.woz_node]: [WOZ] Slot 0 connected: 192.168.24.26 (nao v6)
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:03] "GET /r/0/login HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:03] "[36mGET /static/jquery-3.5.1.min.js HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:03] "[36mGET /static/woz.css HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:03] "[36mGET /static/images/twirl.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] [INFO] [1794313507.446162866] [nao_100.woz_node]: [WOZ] Slot 0 → begin
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[32mPOST /r/0/login HTTP/1.1[0m" 302 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "GET /r/0/scenarios HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/woz.css HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/jquery-3.5.1.min.js HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/woz.js HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/scenarios.js HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/images/spinner.gif HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/images/back.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/images/info.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[33mGET /static/elipse2.png HTTP/1.1[0m" 404 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "POST /r/0/woz HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "POST /r/0/woz HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/images/scenario/drapeau.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/images/scenario/zoo.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/images/scenario/chim3.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/images/scenario/g2465.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/images/scenario/copter.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/images/scenario/apprenti.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/images/scenario/explain.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/images/arrow/hautgaucheboucle.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/images/scenario/g2270.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/images/scenario/rythme3.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/images/scenario/start.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/images/scenario/mongolf.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/images/scenario/end.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/images/arrow/startarrow.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/images/arrow/hautplein.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/images/arrow/scribble-1.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/images/arrow/vert1.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/images/arrow/tiltarrow.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/images/arrow/twisterarrow.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/images/arrow/ghghgh.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/images/arrow/jaune.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/images/arrow/pressurearrow.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/images/arrow/basgauche.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:07] "[36mGET /static/images/arrow/rouge.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] [INFO] [1794313508.447107582] [nao_100.woz_node]: [WOZ] Slot 0 → choice
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:24] "GET /r/0/macros HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:24] "[36mGET /static/jquery-3.5.1.min.js HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:24] "[36mGET /static/woz.js HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:24] "[36mGET /static/woz.css HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:24] "[36mGET /static/macros.js HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:24] "[36mGET /static/blocks.js HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:24] "[36mGET /static/images/back.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:24] "POST /r/0/woz HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:24] "POST /r/0/woz HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:47] "POST /r/0/run_program HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:48] "GET /r/0/program_status HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:49] "GET /r/0/program_status HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:50] "GET /r/0/program_status HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:51] "GET /r/0/program_status HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:52] "GET /r/0/program_status HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:52] "GET /r/0/program_status HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:53] "GET /r/0/program_status HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:54] "GET /r/0/program_status HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:55] "GET /r/0/program_status HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:56] "GET /r/0/program_status HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:25:56] "GET /r/0/program_status HTTP/1.1" 200 -
+[nao_sensors.py-5] [ERROR] [1794313616.407115253] [nao_100.nao_sensors]: [Sensors] Connection to 192.168.1.100:9559 failed — Connect error: 110: Connection timed out
+[nao_bridge.py-2] [WARN] [1794313620.502327209] [nao_100.nao_bridge]: [NaoBridge] qi connect failed: Connect error: 110: Connection timed out — posture/LED in dry-run mode.
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:27:23] "POST /r/0/woz HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:27:23] "POST /r/0/woz HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:27:27] "POST /r/0/woz HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:08] "POST /r/0/woz HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:18] "GET /r/0/scenarios HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/jquery-3.5.1.min.js HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/woz.js HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/scenarios.js HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/woz.css HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/images/back.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/images/info.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/images/spinner.gif HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[33mGET /static/elipse2.png HTTP/1.1[0m" 404 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "POST /r/0/woz HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "POST /r/0/woz HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/images/scenario/drapeau.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/images/scenario/g2465.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/images/scenario/chim3.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/images/scenario/zoo.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/images/scenario/apprenti.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/images/scenario/copter.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/images/scenario/g2270.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/images/scenario/mongolf.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/images/scenario/explain.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/images/arrow/tiltarrow.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/images/arrow/vert1.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/images/arrow/scribble-1.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/images/arrow/hautplein.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/images/arrow/twisterarrow.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/images/arrow/startarrow.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/images/arrow/hautgaucheboucle.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/images/arrow/ghghgh.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/images/arrow/rouge.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/images/scenario/rythme3.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/images/scenario/start.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/images/arrow/basgauche.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/images/scenario/end.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/images/arrow/pressurearrow.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:19] "[36mGET /static/images/arrow/jaune.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "GET /r/0/reactions HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "[36mGET /static/jquery-3.5.1.min.js HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "[36mGET /static/woz.js HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "GET /static/reactions.js HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "[36mGET /static/woz.css HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "[36mGET /static/images/back.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "[36mGET /static/images/info.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "[36mGET /static/images/spinner.gif HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "[36mGET /static/images/arrow/vert1.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "[36mGET /static/images/arrow/rouge.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "[36mGET /static/images/arrow/basgauche.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "[36mGET /static/images/arrow/jaune.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "GET /static/images/face/identemotion2.png HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "GET /static/images/face/parleadulte.png HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "GET /static/images/face/questionne.png HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "GET /static/images/face/ecrit.png HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "GET /static/images/face/reacjeux2.png HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "GET /static/images/face/ouch.png HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "POST /r/0/woz HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "POST /r/0/woz HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "GET /static/images/face/defend2.png HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "GET /static/images/face/ghghgh.png HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "GET /static/images/face/stars.png HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "GET /static/images/face/wink.png HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "GET /static/images/face/happy.png HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "GET /static/images/arrow/bleu1.png HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "GET /static/images/arrow/bleu2.png HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "GET /static/images/arrow/orange.png HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "GET /static/images/arrow/ah.png HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "GET /static/images/arrow/vert2.png HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "GET /static/images/arrow/peau.png HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:20] "GET /static/images/arrow/gaucheplume.png HTTP/1.1" 200 -
+[woz_node.py-6] [INFO] [1794313762.157769806] [nao_100.woz_node]: [WOZ] Slot 0 → merci
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:22] "POST /r/0/woz HTTP/1.1" 200 -
+[woz_node.py-6] [INFO] [1794313763.159479547] [nao_100.woz_node]: [WOZ] Slot 0 → choice
+[woz_node.py-6] [INFO] [1794313789.822091086] [nao_100.woz_node]: [WOZ] Slot 0 → merci
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:49] "POST /r/0/woz HTTP/1.1" 200 -
+[woz_node.py-6] [INFO] [1794313790.825190268] [nao_100.woz_node]: [WOZ] Slot 0 → choice
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:57] "GET /r/0/macros HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:58] "[36mGET /static/woz.css HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:58] "[36mGET /static/jquery-3.5.1.min.js HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:58] "[36mGET /static/woz.js HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:58] "[36mGET /static/macros.js HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:58] "[36mGET /static/blocks.js HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:58] "[36mGET /static/images/back.png HTTP/1.1[0m" 304 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:58] "POST /r/0/woz HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:58] "POST /r/0/woz HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:29:59] "POST /r/0/woz HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:30:13] "POST /r/0/woz HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:35:35] "POST /r/0/woz HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:35:51] "POST /r/0/woz HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:36:12] "POST /r/0/woz HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 13:37:06] "POST /r/0/woz HTTP/1.1" 200 -
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 14:32:29] "POST /r/0/run_program HTTP/1.1" 200 -
+[woz_node.py-6] [WARN] [1794317549.435209707] [nao_100.woz_node]: [WOZ] Slot 0 raw behavior error (wave): Socket is not connected
+[woz_node.py-6] [WARN] [1794317549.436186002] [nao_100.woz_node]: [WOZ] Slot 0 gesture error (wave): Socket is not connected
+[woz_node.py-6] 192.168.24.94 - - [10/Nov/2026 14:32:30] "GET /r/0/program_status HTTP/1.1" 200 -
+[robot_detector.py-1] Traceback (most recent call last):
+[nao_sensors.py-5] Traceback (most recent call last):
+[nao_sensors.py-5]   File "/home/marceau/RoboOpsMiddleware/install/ros2_robot_bridge/lib/ros2_robot_bridge/nao_sensors.py", line 357, in <module>
+[nao_sensors.py-5]     main()
+[nao_sensors.py-5]   File "/home/marceau/RoboOpsMiddleware/install/ros2_robot_bridge/lib/ros2_robot_bridge/nao_sensors.py", line 348, in main
+[nao_sensors.py-5]     rclpy.spin(node)
+[nao_sensors.py-5]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/__init__.py", line 247, in spin
+[nao_sensors.py-5]     executor.spin_once()
+[nao_sensors.py-5]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 926, in spin_once
+[robot_detector.py-1]   File "/home/marceau/RoboOpsMiddleware/install/ros2_robot_bridge/lib/ros2_robot_bridge/robot_detector.py", line 89, in <module>
+[robot_detector.py-1]     main()
+[robot_detector.py-1]   File "/home/marceau/RoboOpsMiddleware/install/ros2_robot_bridge/lib/ros2_robot_bridge/robot_detector.py", line 81, in main
+[robot_detector.py-1]     rclpy.spin(node)
+[nao_sensors.py-5]     self._spin_once_impl(timeout_sec)
+[nao_sensors.py-5]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 907, in _spin_once_impl
+[nao_sensors.py-5]     handler, entity, node = self.wait_for_ready_callbacks(
+[nao_sensors.py-5]                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[nao_sensors.py-5]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 877, in wait_for_ready_callbacks
+[robot_detector.py-1]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/__init__.py", line 247, in spin
+[robot_detector.py-1]     executor.spin_once()
+[robot_detector.py-1]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 926, in spin_once
+[nao_sensors.py-5]     return next(self._cb_iter)
+[nao_sensors.py-5]            ^^^^^^^^^^^^^^^^^^^
+[nao_sensors.py-5]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 785, in _wait_for_ready_callbacks
+[command_dispatcher.py-4] Traceback (most recent call last):
+[command_dispatcher.py-4]   File "/home/marceau/RoboOpsMiddleware/install/ros2_robot_bridge/lib/ros2_robot_bridge/command_dispatcher.py", line 76, in <module>
+[nao_sensors.py-5]     raise ExternalShutdownException()
+[nao_sensors.py-5] rclpy.executors.ExternalShutdownException
+[command_dispatcher.py-4]     main()
+[command_dispatcher.py-4]   File "/home/marceau/RoboOpsMiddleware/install/ros2_robot_bridge/lib/ros2_robot_bridge/command_dispatcher.py", line 68, in main
+[command_dispatcher.py-4]     rclpy.spin(node)
+[command_dispatcher.py-4]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/__init__.py", line 247, in spin
+[command_dispatcher.py-4]     executor.spin_once()
+[command_dispatcher.py-4]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 926, in spin_once
+[command_dispatcher.py-4]     self._spin_once_impl(timeout_sec)
+[command_dispatcher.py-4]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 907, in _spin_once_impl
+[command_dispatcher.py-4]     handler, entity, node = self.wait_for_ready_callbacks(
+[command_dispatcher.py-4]                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[command_dispatcher.py-4]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 877, in wait_for_ready_callbacks
+[command_dispatcher.py-4]     return next(self._cb_iter)
+[command_dispatcher.py-4]            ^^^^^^^^^^^^^^^^^^^
+[command_dispatcher.py-4]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 785, in _wait_for_ready_callbacks
+[robot_detector.py-1]     self._spin_once_impl(timeout_sec)
+[robot_detector.py-1]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 907, in _spin_once_impl
+[robot_detector.py-1]     handler, entity, node = self.wait_for_ready_callbacks(
+[robot_detector.py-1]                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[robot_detector.py-1]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 877, in wait_for_ready_callbacks
+[robot_detector.py-1]     return next(self._cb_iter)
+[robot_detector.py-1]            ^^^^^^^^^^^^^^^^^^^
+[robot_detector.py-1]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 785, in _wait_for_ready_callbacks
+[robot_detector.py-1]     raise ExternalShutdownException()
+[robot_detector.py-1] rclpy.executors.ExternalShutdownException
+[command_dispatcher.py-4]     raise ExternalShutdownException()
+[command_dispatcher.py-4] rclpy.executors.ExternalShutdownException
+[woz_node.py-6] Traceback (most recent call last):
+[woz_node.py-6]   File "/home/marceau/RoboOpsMiddleware/install/ros2_robot_bridge/lib/ros2_robot_bridge/woz_node.py", line 1214, in <module>
+[woz_node.py-6]     main()
+[woz_node.py-6]   File "/home/marceau/RoboOpsMiddleware/install/ros2_robot_bridge/lib/ros2_robot_bridge/woz_node.py", line 1205, in main
+[qt_bridge.py-3] Traceback (most recent call last):
+[qt_bridge.py-3]   File "/home/marceau/RoboOpsMiddleware/install/ros2_robot_bridge/lib/ros2_robot_bridge/qt_bridge.py", line 1133, in <module>
+[qt_bridge.py-3]     main()
+[qt_bridge.py-3]   File "/home/marceau/RoboOpsMiddleware/install/ros2_robot_bridge/lib/ros2_robot_bridge/qt_bridge.py", line 1124, in main
+[qt_bridge.py-3]     rclpy.spin(node)
+[qt_bridge.py-3]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/__init__.py", line 247, in spin
+[woz_node.py-6]     rclpy.spin(node)
+[woz_node.py-6]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/__init__.py", line 247, in spin
+[woz_node.py-6]     executor.spin_once()
+[woz_node.py-6]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 926, in spin_once
+[woz_node.py-6]     self._spin_once_impl(timeout_sec)
+[woz_node.py-6]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 907, in _spin_once_impl
+[woz_node.py-6]     handler, entity, node = self.wait_for_ready_callbacks(
+[woz_node.py-6]                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[woz_node.py-6]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 877, in wait_for_ready_callbacks
+[woz_node.py-6]     return next(self._cb_iter)
+[woz_node.py-6]            ^^^^^^^^^^^^^^^^^^^
+[woz_node.py-6]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 785, in _wait_for_ready_callbacks
+[qt_bridge.py-3]     executor.spin_once()
+[qt_bridge.py-3]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 926, in spin_once
+[qt_bridge.py-3]     self._spin_once_impl(timeout_sec)
+[qt_bridge.py-3]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 907, in _spin_once_impl
+[qt_bridge.py-3]     handler, entity, node = self.wait_for_ready_callbacks(
+[qt_bridge.py-3]                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[qt_bridge.py-3]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 877, in wait_for_ready_callbacks
+[qt_bridge.py-3]     return next(self._cb_iter)
+[qt_bridge.py-3]            ^^^^^^^^^^^^^^^^^^^
+[qt_bridge.py-3]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 785, in _wait_for_ready_callbacks
+[qt_bridge.py-3]     raise ExternalShutdownException()
+[qt_bridge.py-3] rclpy.executors.ExternalShutdownException
+[woz_node.py-6]     raise ExternalShutdownException()
+[woz_node.py-6] rclpy.executors.ExternalShutdownException
+[nao_bridge.py-2] Traceback (most recent call last):
+[nao_bridge.py-2]   File "/home/marceau/RoboOpsMiddleware/install/ros2_robot_bridge/lib/ros2_robot_bridge/nao_bridge.py", line 1768, in <module>
+[nao_bridge.py-2]     main()
+[nao_bridge.py-2]   File "/home/marceau/RoboOpsMiddleware/install/ros2_robot_bridge/lib/ros2_robot_bridge/nao_bridge.py", line 1759, in main
+[nao_bridge.py-2]     rclpy.spin(node)
+[nao_bridge.py-2]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/__init__.py", line 247, in spin
+[nao_bridge.py-2]     executor.spin_once()
+[nao_bridge.py-2]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 926, in spin_once
+[nao_bridge.py-2]     self._spin_once_impl(timeout_sec)
+[nao_bridge.py-2]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 907, in _spin_once_impl
+[nao_bridge.py-2]     handler, entity, node = self.wait_for_ready_callbacks(
+[nao_bridge.py-2]                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[nao_bridge.py-2]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 877, in wait_for_ready_callbacks
+[nao_bridge.py-2]     return next(self._cb_iter)
+[nao_bridge.py-2]            ^^^^^^^^^^^^^^^^^^^
+[nao_bridge.py-2]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 785, in _wait_for_ready_callbacks
+[nao_bridge.py-2]     raise ExternalShutdownException()
+[nao_bridge.py-2] rclpy.executors.ExternalShutdownException
+[ERROR] [nao_sensors.py-5]: process has died [pid 36881, exit code 1, cmd '/home/marceau/RoboOpsMiddleware/install/ros2_robot_bridge/lib/ros2_robot_bridge/nao_sensors.py --ros-args -r __node:=nao_sensors -r __ns:=/nao_100 --params-file /tmp/launch_params_eftf7zab'].
+[ERROR] [robot_detector.py-1]: process has died [pid 36877, exit code 1, cmd '/home/marceau/RoboOpsMiddleware/install/ros2_robot_bridge/lib/ros2_robot_bridge/robot_detector.py --ros-args -r __node:=robot_detector -r __ns:=/nao_100 --params-file /tmp/launch_params_mqmlz9xf'].
+[ERROR] [command_dispatcher.py-4]: process has died [pid 36880, exit code 1, cmd '/home/marceau/RoboOpsMiddleware/install/ros2_robot_bridge/lib/ros2_robot_bridge/command_dispatcher.py --ros-args -r __node:=command_dispatcher -r __ns:=/nao_100 --params-file /tmp/launch_params_7ziwc507'].
+[ERROR] [qt_bridge.py-3]: process has died [pid 36879, exit code 1, cmd '/home/marceau/RoboOpsMiddleware/install/ros2_robot_bridge/lib/ros2_robot_bridge/qt_bridge.py --ros-args -r __node:=qt_bridge -r __ns:=/nao_100 --params-file /tmp/launch_params_lan18ap_'].
+[ERROR] [nao_bridge.py-2]: process has died [pid 36878, exit code 1, cmd '/home/marceau/RoboOpsMiddleware/install/ros2_robot_bridge/lib/ros2_robot_bridge/nao_bridge.py --ros-args -r __node:=nao_bridge -r __ns:=/nao_100 --params-file /tmp/launch_params_47sfyaa1'].
+[ERROR] [woz_node.py-6]: process has died [pid 36882, exit code 1, cmd '/home/marceau/RoboOpsMiddleware/install/ros2_robot_bridge/lib/ros2_robot_bridge/woz_node.py --ros-args -r __node:=woz_node -r __ns:=/nao_100 --params-file /tmp/launch_params_d9llszj9'].

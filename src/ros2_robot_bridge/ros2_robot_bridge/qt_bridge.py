@@ -673,14 +673,14 @@ QT_CUSTOM_GESTURES: dict[str, list[tuple[dict, float]]] = {
     ],
 }
 # Aliases
-QT_CUSTOM_GESTURES["driving"]     = QT_CUSTOM_GESTURES["drive"]
-QT_CUSTOM_GESTURES["drive_car"]   = QT_CUSTOM_GESTURES["drive"]
-QT_CUSTOM_GESTURES["beeping"]     = QT_CUSTOM_GESTURES["beep"]
-QT_CUSTOM_GESTURES["show_qt"]     = QT_CUSTOM_GESTURES["show_face"]
-QT_CUSTOM_GESTURES["call_someone"]= QT_CUSTOM_GESTURES["phone_call"]
-QT_CUSTOM_GESTURES["helicopter"]  = QT_CUSTOM_GESTURES["fly"]
-QT_CUSTOM_GESTURES["air_juggle"]  = QT_CUSTOM_GESTURES["fly"]
-QT_CUSTOM_GESTURES["catch_fly"]   = QT_CUSTOM_GESTURES["fly"]
+QT_CUSTOM_GESTURES["driving"] = QT_CUSTOM_GESTURES["drive"]
+QT_CUSTOM_GESTURES["drive_car"] = QT_CUSTOM_GESTURES["drive"]
+QT_CUSTOM_GESTURES["beeping"] = QT_CUSTOM_GESTURES["beep"]
+QT_CUSTOM_GESTURES["show_qt"] = QT_CUSTOM_GESTURES["show_face"]
+QT_CUSTOM_GESTURES["call_someone"] = QT_CUSTOM_GESTURES["phone_call"]
+QT_CUSTOM_GESTURES["helicopter"] = QT_CUSTOM_GESTURES["fly"]
+QT_CUSTOM_GESTURES["air_juggle"] = QT_CUSTOM_GESTURES["fly"]
+QT_CUSTOM_GESTURES["catch_fly"] = QT_CUSTOM_GESTURES["fly"]
 QT_CUSTOM_GESTURES["catch_fly_2"] = QT_CUSTOM_GESTURES["fly"]
 
 # Universal emotion names → QTrobot emotion file name (under /QT/ on the robot)
@@ -688,12 +688,12 @@ QT_EMOTION_MAP = {
     "happy":    "happy",
     "sad":      "sad",
     "angry":    "angry",
-    "surprised":"surprise",
+    "surprised": "surprise",
     "surprise": "surprise",
     "neutral":  "neutral",
     "scared":   "scared",
     "excited":  "excited",
-    "disgusted":"disgusted",
+    "disgusted": "disgusted",
     "calm":     "calm",
     "afraid":   "afraid",
     "shy":      "shy",
@@ -710,12 +710,15 @@ class QTBridge(RobotBridge):
         self.declare_parameter("qt_host", "192.168.1.101")
         self.declare_parameter("qt_port", 9090)
         # Connection state
-        self._host = self.get_parameter("qt_host").get_parameter_value().string_value
-        self._port = self.get_parameter("qt_port").get_parameter_value().integer_value
+        self._host = self.get_parameter(
+            "qt_host").get_parameter_value().string_value
+        self._port = self.get_parameter(
+            "qt_port").get_parameter_value().integer_value
         self._version = "qt1"
         self._client = None
         self._pubs: dict = {}               # cached roslibpy.Topic publishers
-        self._joint_positions: dict = {}    # joint_name → last commanded angle (degrees)
+        # joint_name → last commanded angle (degrees)
+        self._joint_positions: dict = {}
         self._joint_names_logged = False    # log joint names only once at startup
 
     # ------------------------------------------------------------------
@@ -724,8 +727,10 @@ class QTBridge(RobotBridge):
 
     def _on_activate(self, msg: RobotConfig):
         """Read connection parameters and clear publisher cache on (re)activation."""
-        self._host = self.get_parameter("qt_host").get_parameter_value().string_value
-        self._port = self.get_parameter("qt_port").get_parameter_value().integer_value
+        self._host = self.get_parameter(
+            "qt_host").get_parameter_value().string_value
+        self._port = self.get_parameter(
+            "qt_port").get_parameter_value().integer_value
         self._version = msg.robot_version or "qt1"
         self._pubs.clear()
 
@@ -737,11 +742,13 @@ class QTBridge(RobotBridge):
     def connect(self):
         """Open the roslibpy WebSocket connection to QTrobot's rosbridge server."""
         if not _HAS_ROSLIBPY:
-            self.get_logger().warning("[QtBridge] roslibpy not installed — dry-run mode.")
+            self.get_logger().warning(
+                "[QtBridge] roslibpy not installed — dry-run mode.")
             return
         try:
             self.get_logger().info(
-                f"[QtBridge] Connecting to rosbridge @ {self._host}:{self._port} ..."
+                f"[QtBridge] Connecting to rosbridge @ {
+                    self._host}:{self._port} ..."
             )
             self._client = roslibpy.Ros(host=self._host, port=self._port)
             self._client.on_ready(self._on_connected)
@@ -768,17 +775,19 @@ class QTBridge(RobotBridge):
         def _log_topics(result):
             try:
                 topic_list = result["topics"]
-                type_list  = result.get("types", [])
+                type_list = result.get("types", [])
             except (KeyError, TypeError):
                 topic_list = list(result)
-                type_list  = []
+                type_list = []
             cmd_topics = list(QT_JOINT_TOPICS.values())
             self.get_logger().info(
-                "[QtBridge] Available topics:\n" + "\n".join(f"  {t}" for t in sorted(topic_list))
+                "[QtBridge] Available topics:\n" +
+                "\n".join(f"  {t}" for t in sorted(topic_list))
             )
             for t, tp in zip(topic_list, type_list):
                 if t in cmd_topics:
-                    self.get_logger().info(f"[QtBridge] command topic type → {t} : {tp}")
+                    self.get_logger().info(
+                        f"[QtBridge] command topic type → {t} : {tp}")
 
         def _log_services(result):
             try:
@@ -787,7 +796,8 @@ class QTBridge(RobotBridge):
                 svc_list = list(result)
             qt_svcs = [s for s in sorted(svc_list) if "qt" in s.lower()]
             self.get_logger().info(
-                "[QtBridge] QT services:\n" + "\n".join(f"  {s}" for s in qt_svcs)
+                "[QtBridge] QT services:\n" +
+                "\n".join(f"  {s}" for s in qt_svcs)
             )
 
         self._client.get_topics(_log_topics)
@@ -811,18 +821,21 @@ class QTBridge(RobotBridge):
             )
             sub.subscribe(_on_joint_state)
         except Exception as exc:
-            self.get_logger().warning(f"[QtBridge] joint state subscribe failed: {exc}")
+            self.get_logger().warning(
+                f"[QtBridge] joint state subscribe failed: {exc}")
 
         # Log available gestures at startup
         def _log_gestures(result):
-            self.get_logger().info(f"[QtBridge] Gesture list response: {result}")
+            self.get_logger().info(
+                f"[QtBridge] Gesture list response: {result}")
         try:
             svc = roslibpy.Service(
                 self._client, "/qt_robot/gesture/list", "std_srvs/Trigger"
             )
             svc.call(roslibpy.ServiceRequest(), _log_gestures, _log_gestures)
         except Exception as exc:
-            self.get_logger().warning(f"[QtBridge] gesture/list call failed: {exc}")
+            self.get_logger().warning(
+                f"[QtBridge] gesture/list call failed: {exc}")
 
         # Send robot to home position
         try:
@@ -831,11 +844,14 @@ class QTBridge(RobotBridge):
             )
             home_svc.call(
                 roslibpy.ServiceRequest(),
-                lambda r: self.get_logger().info(f"[QtBridge] motors/home: {r}"),
-                lambda e: self.get_logger().warning(f"[QtBridge] motors/home error: {e}"),
+                lambda r: self.get_logger().info(
+                    f"[QtBridge] motors/home: {r}"),
+                lambda e: self.get_logger().warning(
+                    f"[QtBridge] motors/home error: {e}"),
             )
         except Exception as exc:
-            self.get_logger().warning(f"[QtBridge] motors/home call failed: {exc}")
+            self.get_logger().warning(
+                f"[QtBridge] motors/home call failed: {exc}")
 
         # Pre-advertise joint command topics so the first publish is instant
         for group_key, topic_name in QT_JOINT_TOPICS.items():
@@ -846,7 +862,8 @@ class QTBridge(RobotBridge):
                 )
                 t.advertise()
                 self._pubs[key] = t
-                self.get_logger().info(f"[QtBridge] pre-advertised {topic_name}")
+                self.get_logger().info(
+                    f"[QtBridge] pre-advertised {topic_name}")
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -855,7 +872,8 @@ class QTBridge(RobotBridge):
     def _pub_ros1(self, key, payload):
         """Publish a String message to the versioned QTrobot topic for `key`."""
         if self._client is None or not self._client.is_connected:
-            self.get_logger().warning(f"[QtBridge][NOT CONNECTED] dropped {key} → {payload}")
+            self.get_logger().warning(
+                f"[QtBridge][NOT CONNECTED] dropped {key} → {payload}")
             return
         if key not in self._pubs:
             self._pubs[key] = roslibpy.Topic(
@@ -874,13 +892,15 @@ class QTBridge(RobotBridge):
         # robot's JointState feedback (which is in radians). Without this, a partial command
         # like "LeftShoulderRoll:120" would send the other two joints to ~0° (radian values
         # misread as degrees), causing the arm to wiggle unpredictably on every call.
-        data = [requested.get(j, self._joint_positions.get(j, 0.0)) for j in order]
+        data = [requested.get(j, self._joint_positions.get(j, 0.0))
+                for j in order]
         # Immediately record what we commanded so future fallbacks use degree values.
         for j, v in zip(order, data):
             self._joint_positions[j] = v
         key = f"traj_{group_key}"
         if key not in self._pubs:
-            t = roslibpy.Topic(self._client, topic_name, "std_msgs/Float64MultiArray")
+            t = roslibpy.Topic(self._client, topic_name,
+                               "std_msgs/Float64MultiArray")
             t.advertise()
             self._pubs[key] = t
         self._pubs[key].publish(roslibpy.Message({
@@ -900,8 +920,6 @@ class QTBridge(RobotBridge):
         "RElbowYaw":      "RightElbowYaw",
     }
 
-    
-
     # ------------------------------------------------------------------
     # speak
     # ------------------------------------------------------------------
@@ -920,8 +938,8 @@ class QTBridge(RobotBridge):
 
     def _do_joint_control(self, spec, speed):
         """Parse 'Joint:angle,…' spec and dispatch to the correct joint group topic."""
-        head_joints, head_angles   = [], []
-        left_joints, left_angles   = [], []
+        head_joints, head_angles = [], []
+        left_joints, left_angles = [], []
         right_joints, right_angles = [], []
         for token in spec.split(","):
             token = token.strip()
@@ -932,16 +950,21 @@ class QTBridge(RobotBridge):
             try:
                 angle = float(angle_str.strip())
             except ValueError:
-                self.get_logger().warning(f"[QtBridge] joint parse error: '{token}'")
+                self.get_logger().warning(
+                    f"[QtBridge] joint parse error: '{token}'")
                 continue
             if joint.startswith("Head"):
-                head_joints.append(joint);  head_angles.append(angle)
+                head_joints.append(joint)
+                head_angles.append(angle)
             elif joint.startswith("Left"):
-                left_joints.append(joint);  left_angles.append(angle)
+                left_joints.append(joint)
+                left_angles.append(angle)
             elif joint.startswith("Right"):
-                right_joints.append(joint); right_angles.append(angle)
+                right_joints.append(joint)
+                right_angles.append(angle)
             else:
-                self.get_logger().warning(f"[QtBridge] unknown joint group for '{joint}'")
+                self.get_logger().warning(
+                    f"[QtBridge] unknown joint group for '{joint}'")
         for topic_key, joints, angles in [
             ("head",  head_joints,  head_angles),
             ("left",  left_joints,  left_angles),
@@ -949,7 +972,8 @@ class QTBridge(RobotBridge):
         ]:
             if joints:
                 self.get_logger().info(
-                    f"[QtBridge] joint → {topic_key}: {dict(zip(joints, angles))}"
+                    f"[QtBridge] joint → {topic_key}: {
+                        dict(zip(joints, angles))}"
                 )
                 self._pub_joint_trajectory(topic_key, joints, angles)
 
@@ -961,14 +985,17 @@ class QTBridge(RobotBridge):
             right_j, right_a = [], []
             for joint, angle in joints.items():
                 if joint.startswith("Head"):
-                    head_j.append(joint);  head_a.append(angle)
+                    head_j.append(joint)
+                    head_a.append(angle)
                 elif joint.startswith("Left"):
-                    left_j.append(joint);  left_a.append(angle)
+                    left_j.append(joint)
+                    left_a.append(angle)
                 elif joint.startswith("Right"):
-                    right_j.append(joint); right_a.append(angle)
+                    right_j.append(joint)
+                    right_a.append(angle)
             for key, jl, al in [("head", head_j, head_a),
-                                                                    ("left", left_j, left_a),
-                                                                    ("right", right_j, right_a)]:
+                                ("left", left_j, left_a),
+                                ("right", right_j, right_a)]:
                 if jl:
                     self._pub_joint_trajectory(key, jl, al)
             time.sleep(hold)
@@ -988,7 +1015,8 @@ class QTBridge(RobotBridge):
         if raw.lower() in QT_CUSTOM_GESTURES:
             steps = QT_CUSTOM_GESTURES[raw.lower()]
             self.get_logger().info(f"[QtBridge] move (custom gesture): {raw}")
-            threading.Thread(target=self._do_custom_gesture, args=(steps,), daemon=True).start()
+            threading.Thread(target=self._do_custom_gesture,
+                             args=(steps,), daemon=True).start()
             return
 
         # Translate universal/NAO names to QTrobot names via QT_MOTION_MAP
@@ -996,14 +1024,17 @@ class QTBridge(RobotBridge):
             qt_name = QT_MOTION_MAP[raw.lower()]
             if qt_name is None:
                 self.get_logger().info(
-                    f"[QtBridge] move: '{raw}' has no QTrobot equivalent — skipped."
+                    f"[QtBridge] move: '{
+                        raw}' has no QTrobot equivalent — skipped."
                 )
                 return
             # The mapped name may itself be a custom gesture (e.g. "hoora" → joint sequence)
             if qt_name in QT_CUSTOM_GESTURES:
                 steps = QT_CUSTOM_GESTURES[qt_name]
-                self.get_logger().info(f"[QtBridge] move (custom gesture via map): {qt_name}")
-                threading.Thread(target=self._do_custom_gesture, args=(steps,), daemon=True).start()
+                self.get_logger().info(
+                    f"[QtBridge] move (custom gesture via map): {qt_name}")
+                threading.Thread(target=self._do_custom_gesture,
+                                 args=(steps,), daemon=True).start()
                 return
             # "@" prefix = absolute path (custom package); strip "@", no "QT/" prepend
             name = qt_name[1:] if qt_name.startswith("@") else f"QT/{qt_name}"
@@ -1025,9 +1056,11 @@ class QTBridge(RobotBridge):
             svc = roslibpy.Service(
                 self._client, "/qt_robot/gesture/play", "qt_gesture_controller/gesture_play"
             )
-            svc.call(roslibpy.ServiceRequest({"name": name}), _on_result, _on_error)
+            svc.call(roslibpy.ServiceRequest(
+                {"name": name}), _on_result, _on_error)
         except Exception as exc:
-            self.get_logger().error(f"[QtBridge] gesture service call failed: {exc}")
+            self.get_logger().error(
+                f"[QtBridge] gesture service call failed: {exc}")
 
     # ------------------------------------------------------------------
     # display
@@ -1043,18 +1076,22 @@ class QTBridge(RobotBridge):
             return
 
         if msg.image_path:
-            self.get_logger().info(f"[QtBridge] display image: {msg.image_path}")
+            self.get_logger().info(
+                f"[QtBridge] display image: {msg.image_path}")
             try:
                 svc = roslibpy.Service(
                     self._client, "/qt_robot/emotion/show", "qt_robot_interface/emotion_show"
                 )
                 svc.call(
                     roslibpy.ServiceRequest({"name": msg.image_path}),
-                    lambda r: self.get_logger().info(f"[QtBridge] image display result: {r}"),
-                    lambda e: self.get_logger().warning(f"[QtBridge] image display error: {e}"),
+                    lambda r: self.get_logger().info(
+                        f"[QtBridge] image display result: {r}"),
+                    lambda e: self.get_logger().warning(
+                        f"[QtBridge] image display error: {e}"),
                 )
             except Exception as exc:
-                self.get_logger().error(f"[QtBridge] image display service call failed: {exc}")
+                self.get_logger().error(
+                    f"[QtBridge] image display service call failed: {exc}")
             return
 
         if msg.emotion:
@@ -1079,10 +1116,12 @@ class QTBridge(RobotBridge):
 
             def _on_result(result):
                 if result.get("status"):
-                    self.get_logger().info(f"[QtBridge] emotion '{emotion_path}' done.")
+                    self.get_logger().info(
+                        f"[QtBridge] emotion '{emotion_path}' done.")
                 else:
                     self.get_logger().warning(
-                        f"[QtBridge] emotion '{emotion_path}' returned status=False. "
+                        f"[QtBridge] emotion '{
+                            emotion_path}' returned status=False. "
                         "Check that the emotion file exists on the robot."
                     )
 
@@ -1093,7 +1132,8 @@ class QTBridge(RobotBridge):
                 svc = roslibpy.Service(
                     self._client, "/qt_robot/emotion/show", "qt_robot_interface/emotion_show"
                 )
-                svc.call(roslibpy.ServiceRequest({"name": emotion_path}), _on_result, _on_error)
+                svc.call(roslibpy.ServiceRequest(
+                    {"name": emotion_path}), _on_result, _on_error)
                 if duration_ms > 0:
                     def _auto_stop():
                         time.sleep(duration_ms / 1000.0)
@@ -1104,17 +1144,20 @@ class QTBridge(RobotBridge):
                             stop_svc.call(
                                 roslibpy.ServiceRequest(),
                                 lambda r: self.get_logger().info(
-                                    f"[QtBridge] emotion stopped after {duration_ms}ms"
+                                    f"[QtBridge] emotion stopped after {
+                                        duration_ms}ms"
                                 ),
                                 lambda e: self.get_logger().warning(
                                     f"[QtBridge] emotion stop error: {e}"
                                 ),
                             )
                         except Exception as ex:
-                            self.get_logger().warning(f"[QtBridge] emotion stop failed: {ex}")
+                            self.get_logger().warning(
+                                f"[QtBridge] emotion stop failed: {ex}")
                     threading.Thread(target=_auto_stop, daemon=True).start()
             except Exception as exc:
-                self.get_logger().error(f"[QtBridge] emotion service call failed: {exc}")
+                self.get_logger().error(
+                    f"[QtBridge] emotion service call failed: {exc}")
 
 
 def main(args=None):
