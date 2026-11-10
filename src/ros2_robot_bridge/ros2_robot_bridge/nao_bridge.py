@@ -1103,16 +1103,17 @@ class NaoBridge(RobotBridge):
 
     SUPPORTED_TYPES = ("nao", "pepper")
 
-    def __init__(self, id: int):
+    def __init__(self, id: int, host: str):
         node_name = "nao_bridge_" + str(id)
         super().__init__(node_name)
         # NAOqi connection parameters (set from ROS2 launch args)
-        self.declare_parameter("naoqi_host", "192.168.1.100")
+        # self.declare_parameter("naoqi_host", "192.168.1.100")
+        self.declare_parameter("naoqi_host", "")
         self.declare_parameter("naoqi_port", 9559)
         self.declare_parameter("naoqi_scheme", "tcp")       # tcp or tcps (TLS gateway)
         self.declare_parameter("naoqi_ssl_cert", "")        # CA cert for tcps
         # Connection state
-        self._host = ""
+        self._host = host
         self._port = 9559
         self._scheme = "tcp"
         self._ssl_cert = ""
@@ -1189,6 +1190,13 @@ class NaoBridge(RobotBridge):
 
     def connect(self):
         """Open a qi session and acquire all service proxies."""
+        self.get_logger().info(
+            f"[NaoBridge] connect() called — host={self._host}, port={self._port}"
+        )
+
+        self.get_logger().info(
+            f"[NaoBridge] _HAS_QI={_HAS_QI}"
+        )
         if not _HAS_QI:
             self.get_logger().warning(
                 "[NaoBridge] qi SDK not available — posture/LED commands disabled."
@@ -1250,6 +1258,9 @@ class NaoBridge(RobotBridge):
     def disconnect(self):
         """Clear proxies on deactivation or shutdown."""
         self._on_deactivate()
+
+    def connected(self):
+        return self._qi_session is not None
 
     def _after_cmd(self, msg):
         """Re-disable autonomous life after each command — Pepper re-enables it on input."""
@@ -1763,7 +1774,7 @@ class NaoBridge(RobotBridge):
 
 def main(args=None):
     rclpy.init(args=args)
-    node = NaoBridge(0)
+    node = NaoBridge(0, "192.168.1.100")
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:

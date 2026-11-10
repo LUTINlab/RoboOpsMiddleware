@@ -705,23 +705,21 @@ class QTBridge(RobotBridge):
 
     SUPPORTED_TYPES = ("qtrobot",)
 
-    def __init__(self, id: int):
+    def __init__(self, id: int, host: str, port: int = 9090):
         node_name = "qt_bridge_" + str(id)
         super().__init__(node_name)
-        self.declare_parameter("qt_host", "192.168.1.101")
-        self.declare_parameter("qt_port", 9090)
-        # Connection state
-        self._host = self.get_parameter(
-            "qt_host").get_parameter_value().string_value
-        self._port = self.get_parameter(
-            "qt_port").get_parameter_value().integer_value
+
+        self.declare_parameter("qt_host", host)
+        self.declare_parameter("qt_port", port)
+
+        self._host = host
+        self._port = port
+
         self._version = "qt1"
         self._client = None
-        self._pubs: dict = {}               # cached roslibpy.Topic publishers
-        # joint_name → last commanded angle (degrees)
+        self._pubs: dict = {}
         self._joint_positions: dict = {}
-        self._joint_names_logged = False    # log joint names only once at startup
-
+        self._joint_names_logged = False
     # ------------------------------------------------------------------
     # Lifecycle
     # ------------------------------------------------------------------
@@ -1163,7 +1161,7 @@ class QTBridge(RobotBridge):
 
 def main(args=None):
     rclpy.init(args=args)
-    node = QTBridge(0)
+    node = QTBridge(0, "192.168.1.101")
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:

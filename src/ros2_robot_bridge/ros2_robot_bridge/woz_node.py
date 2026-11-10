@@ -28,7 +28,7 @@ except ImportError:
     _HAS_MSG = False
 
 try:
-    from flask import Flask, jsonify, render_template, request, redirect, session
+    from flask import Flask, jsonify, render_template, request, redirect, session as flask_session
     _HAS_FLASK = True
 except ImportError:
     _HAS_FLASK = False
@@ -186,7 +186,23 @@ class RobotSession:
         self.error = ''
 
     def connect(self):
-        self.bridge.connect()
+        self.connecting = True
+        self.connected = False
+        self.error = ''
+
+        try:
+            self.bridge.connect()
+            self.connected = self.bridge.connected
+
+            if not self.connected:
+                self.error = 'Impossible de se connecter au robot'
+
+        except Exception as exc:
+            self.error = str(exc)
+            raise
+
+        finally:
+            self.connecting = False
 
     def disconnect(self):
         self.bridge.disconnect()
@@ -431,7 +447,7 @@ class WozNode(Node):
         self.declare_parameter('language', 'fr-FR')
 
         self._lang = self.get_parameter('language').value
-        self._robots: dict[int, RobotBridge] = {}
+        self._robots: dict[int, RobotSession] = {}
         self._next_rid = 0
         self._robots_lock = threading.Lock()
 
@@ -462,11 +478,15 @@ class WozNode(Node):
         with self._robots_lock:
             rid = self._next_rid
             self._next_rid += 1
-        bridge = QTBridge(rid) if robot_type == "qt" else NaoBridge(rid)
+        bridge = QTBridge(
+            rid, host) if robot_type == "qt" else NaoBridge(rid, host)
         session = RobotSession(rid, bridge, self._lang)
         session.connect()
         with self._robots_lock:
-            self._robots[rid] = bridge
+            self._robots[rid] = session
+        self.get_logger().info(
+            f"[WOZ] add_robot(rid={rid}, host={host!r}, type={robot_type!r})"
+        )
         return rid
 
     def remove_robot(self, rid: int):
@@ -556,7 +576,7 @@ def _register_routes(app: 'Flask', node: WozNode):
     @app.route('/robots/<int:rid>/disconnect', methods=['POST'])
     def disconnect_robot(rid):
         node.remove_robot(rid)
-        session.pop(f'rid_{rid}_ok', None)
+        flask_session.pop(f'rid_{rid}_ok', None)
         return redirect('/robots')
 
     @app.route('/robots/status')
@@ -578,7 +598,7 @@ def _register_routes(app: 'Flask', node: WozNode):
     # ── Per-robot pages ───────────────────────────────────────────────────────
 
     def _session_ok(rid: int) -> bool:
-        return node.get_robot(rid) is not None and bool(session.get(f'rid_{rid}_ok'))
+        return node.get_robot(rid) is not None and bool(flask_session.get(f'rid_{rid}_ok'))
 
     @app.route('/r/<int:rid>/login', methods=['GET', 'POST'])
     def robot_login(rid):
@@ -587,7 +607,7 @@ def _register_routes(app: 'Flask', node: WozNode):
             return redirect('/robots')
         if request.method == 'POST':
             if not session.connected:
-                return render_template('login.html', rid=rid, robot_ip=session.host,
+                return render_template('login.html', rid=rid, robot_ip=session.bridge._host,
                                        robot_type=session.robot_type,
                                        connecting=session.connecting,
                                        conn_error=session.error or 'Robot non connecté')
@@ -596,10 +616,10 @@ def _register_routes(app: 'Flask', node: WozNode):
             fname2 = request.form.get('fname2', '').strip() or 'Accompagnant'
             session.child_name = f'{fname} {lname}'.strip()
             session.adult_name = fname2
-            session[f'rid_{rid}_ok'] = True
+            flask_session[f'rid_{rid}_ok'] = True
             session.enter_state('begin')
             return redirect(f'/r/{rid}/scenarios')
-        return render_template('login.html', rid=rid, robot_ip=session.host,
+        return render_template('login.html', rid=rid, robot_ip=session.bridge._host,
                                robot_type=session.robot_type,
                                connecting=session.connecting,
                                conn_error=session.error)
