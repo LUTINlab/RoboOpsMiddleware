@@ -8,6 +8,8 @@ try:
 except ImportError:
     qi = None
 
+TEST_RID = 9999
+
 
 def pytest_collection_modifyitems(items):
     for item in items:
@@ -32,6 +34,14 @@ def witness(pytestconfig):
     except Exception as e:
         pytest.skip(f"robot injoignable : {e}")
     return s
+
+
+@pytest.fixture(scope="session")
+def host(pytestconfig):
+    h = pytestconfig.getoption("--naoqi-host")
+    if not h:
+        pytest.skip("--naoqi-host ou NAOQI_HOST non fourni")
+    return h
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -81,13 +91,13 @@ def safe_robot(witness, robot_session):
 
 
 @pytest.fixture
-def real_bridge(ros, pytestconfig, witness):
+def real_bridge(ros, pytestconfig, witness, host):
     """Le bridge réellement connecté au robot"""
     import rclpy.parameter as rp
     from ros2_robot_bridge.msg import RobotConfig
     from ros2_robot_bridge.nao_bridge import NaoBridge
 
-    bridge = NaoBridge()
+    bridge = NaoBridge(TEST_RID, host)
     bridge.set_parameters([rp.Parameter(
         "naoqi_host", rp.Parameter.Type.STRING,
         pytestconfig.getoption("--naoqi-host")

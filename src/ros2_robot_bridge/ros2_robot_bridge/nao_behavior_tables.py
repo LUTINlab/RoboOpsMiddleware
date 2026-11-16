@@ -366,9 +366,9 @@ GESTURES = {
         ],
         "loop": [
             (["LShoulderPitch", "LShoulderRoll", "RShoulderPitch", "RShoulderRoll", "HeadYaw"],
-             [0.55, -0.05, 1.05, 0.05, 0.35], 0.55, 0.35),
+             [-0.05, -0.05, 1.05, 0.05, 0.35], 1.00, 0.0),
             (["LShoulderPitch", "LShoulderRoll", "RShoulderPitch", "RShoulderRoll", "HeadYaw"],
-             [1.05, -0.05, 0.55, 0.05, -0.35], 0.55, 0.35),
+             [1.05, -0.05, -0.05, 0.05, -0.35], 1.00, 0.0),
         ],
         "cleanup": [
             (["LShoulderPitch", "LShoulderRoll", "LElbowRoll", "LElbowYaw", "LHand",

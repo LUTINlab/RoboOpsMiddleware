@@ -35,12 +35,13 @@ class RobotBridge(Node):
     # Subclass must override — e.g. ("nao", "pepper") or ("qtrobot",)
     SUPPORTED_TYPES: tuple[str, ...] = ()
 
-    def __init__(self, node_name: str):
-        super().__init__(node_name)
-        self._active = False
-        self._robot_type = ""
-        self._robot_version = ""
-        self._recent_cmds: dict[str, float] = {}  # key → last-executed monotonic time
+    def __init__(self, node_name: str, namespace: str = "", rob_version: str = ""):
+        super().__init__(node_name, namespace=namespace)
+        self._active = True
+        self._robot_type = self.SUPPORTED_TYPES[0] if self.SUPPORTED_TYPES else ""
+        self._robot_version = rob_version
+        # key → last-executed monotonic time
+        self._recent_cmds: dict[str, float] = {}
         self._recent_lock = threading.Lock()
 
         latched_qos = QoSProfile(
@@ -53,8 +54,10 @@ class RobotBridge(Node):
             durability=DurabilityPolicy.VOLATILE,
             reliability=ReliabilityPolicy.RELIABLE,
         )
-        self.create_subscription(RobotConfig, "robot_config", self._on_config, latched_qos)
-        self.create_subscription(RobotCmd, "robot_cmd_validated", self._on_cmd, volatile_qos)
+        self.create_subscription(
+            RobotConfig, "robot_config", self._on_config, latched_qos)
+        self.create_subscription(
+            RobotCmd, "robot_cmd", self._on_cmd, volatile_qos)
         self.get_logger().info(f"[{node_name}] Waiting for /robot_config ...")
 
     # ------------------------------------------------------------------
@@ -78,7 +81,8 @@ class RobotBridge(Node):
     def _on_config(self, msg: RobotConfig):
         """Activate or deactivate the bridge based on robot_config transitions."""
         was_active = self._active
-        self._active = (msg.robot_type in self.SUPPORTED_TYPES and msg.is_ready)
+        self._active = (
+            msg.robot_type in self.SUPPORTED_TYPES and msg.is_ready)
 
         if self._active and not was_active:
             self._robot_type = msg.robot_type
@@ -112,6 +116,7 @@ class RobotBridge(Node):
 
     def _on_cmd(self, msg: RobotCmd):
         """Route an incoming validated command to the right do_* handler."""
+        self.get_logger().info(f"GOT COMMAND !!! {msg}")
         if not self._active:
             return
         # Bridge-level dedup: DDS can replay the same message multiple times
@@ -124,7 +129,7 @@ class RobotBridge(Node):
             self._recent_cmds[key] = now
             # Prune stale entries to keep the dict bounded.
             self._recent_cmds = {k: t for k, t in self._recent_cmds.items()
-                                  if now - t < _BRIDGE_DEDUP_S * 2}
+                                 if now - t < _BRIDGE_DEDUP_S * 2}
         action = msg.action.lower().strip()
         if action == "speak":
             self.do_speak(msg)
@@ -184,3 +189,12 @@ class RobotBridge(Node):
         self.get_logger().info(
             f"[{self.get_name()}] 'volume' not supported on this robot — skipped."
         )
+
+    def log_warning(self, msg: str):
+        self.get_logger().warning(msg)
+
+    def log_error(self, msg: str):
+        self.get_logger().error(msg)
+
+    def log_info(self, msg: str):
+        self.get_logger().info(msg)

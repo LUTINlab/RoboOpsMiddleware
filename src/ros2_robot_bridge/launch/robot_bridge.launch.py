@@ -1,33 +1,26 @@
 """
 robot_bridge.launch.py
-======================
-Launches all nodes of the ros2_robot_bridge package.
 
-Usage examples
---------------
-  # NAO v6 (default)
-  ros2 launch ros2_robot_bridge robot_bridge.launch.py \\
-      robot_type:=nao robot_version:=v6 naoqi_host:=192.168.1.100
+Launches the nodes of the ros2_robot_bridge package, one set per robot.
+Namespace of each robot: <type>_<last octet of IP>  (e.g. nao_26, qtrobot_101).
+Several IPs can be given, separated by commas.
 
-  # NAO v5
-  ros2 launch ros2_robot_bridge robot_bridge.launch.py \\
-      robot_type:=nao robot_version:=v5 naoqi_host:=192.168.1.50
+Usage examples :
 
-  # QTrobot QT1
-  ros2 launch ros2_robot_bridge robot_bridge.launch.py \\
-      robot_type:=qtrobot robot_version:=qt1 qt_host:=192.168.1.101
+  # One NAO
+  ros2 launch ros2_robot_bridge robot_bridge.launch.py naoqi_host:=192.168.1.100
 
-  # QTrobot QT2
+  # Two NAO + one QTrobot
   ros2 launch ros2_robot_bridge robot_bridge.launch.py \\
-      robot_type:=qtrobot robot_version:=qt2 qt_host:=192.168.1.102
+      naoqi_host:=192.168.1.50,192.168.1.51 qt_host:=192.168.1.101
 
-  # With command queuing enabled
+  # With WOZ web interface (open https://<this-machine>:5555 in a browser)
   ros2 launch ros2_robot_bridge robot_bridge.launch.py \\
-      robot_type:=nao robot_version:=v6 queue_commands:=true
+      naoqi_host:=192.168.1.100 qt_host:=192.168.100.1 woz:=true
 
-  # With WOZ web interface (open http://<this-machine>:5555 in a browser)
-  ros2 launch ros2_robot_bridge robot_bridge.launch.py \\
-      robot_type:=qtrobot robot_version:=qt1 qt_host:=192.168.100.1 woz:=true
+Send a command to one robot:
+  ros2 topic pub --once /nao_100/robot_cmd ros2_robot_bridge/msg/RobotCmd \\
+      "{action: 'speak', text: 'Bonjour', language: 'fr-FR'}"
 """
 
 from launch import LaunchDescription
@@ -36,70 +29,17 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 
-def _make_nodes(context, *args, **kwargs):
-    robot_type = LaunchConfiguration("robot_type").perform(context)
-    naoqi_host = LaunchConfiguration("naoqi_host").perform(context)
-    qt_host = LaunchConfiguration("qt_host").perform(context)
-    woz_enabled = LaunchConfiguration("woz").perform(context).lower() == "true"
+def _split(value: str) -> list[str]:
+    return [h.strip() for h in value.split(",") if h.strip()]
 
-    # Derive namespace from the last octet of the relevant host IP
-    host = qt_host if robot_type == "qtrobot" else naoqi_host
-    last_octet = host.split(".")[-1]
-    ns = f"{robot_type}_{last_octet}"
 
-    is_qt = (robot_type == "qtrobot")
-
-    common_nodes = [
-        Node(
-            package="ros2_robot_bridge",
-            executable="robot_detector.py",
-            name="robot_detector",
-            namespace=ns,
-            output="screen",
-            parameters=[{
-                "robot_type":    LaunchConfiguration("robot_type"),
-                "robot_version": LaunchConfiguration("robot_version"),
-            }],
-        ),
-        Node(
-            package="ros2_robot_bridge",
-            executable="nao_bridge.py",
-            name="nao_bridge",
-            namespace=ns,
-            output="screen",
-            parameters=[{
-                "naoqi_host":     LaunchConfiguration("naoqi_host"),
-                "naoqi_port":     LaunchConfiguration("naoqi_port"),
-                "naoqi_scheme":   LaunchConfiguration("naoqi_scheme"),
-                "naoqi_ssl_cert": LaunchConfiguration("naoqi_ssl_cert"),
-            }],
-        ),
-        Node(
-            package="ros2_robot_bridge",
-            executable="qt_bridge.py",
-            name="qt_bridge",
-            namespace=ns,
-            output="screen",
-            parameters=[{
-                "qt_host": LaunchConfiguration("qt_host"),
-                "qt_port": LaunchConfiguration("qt_port"),
-            }],
-        ),
-        Node(
-            package="ros2_robot_bridge",
-            executable="command_dispatcher.py",
-            name="command_dispatcher",
-            namespace=ns,
-            output="screen",
-            parameters=[{
-                "queue_commands": LaunchConfiguration("queue_commands"),
-                "cmd_timeout_s":  LaunchConfiguration("cmd_timeout_s"),
-            }],
-        ),
-    ]
+def _make_sensor_node(host, robot_type):
+    """Sensor node : qt_sensor for QTRobot, nao_sensors for NAO/Pepper"""
+    ns = f"{robot_type}_{host.split('.')[-1]}"
+    L = LaunchConfiguration
 
     # Sensor node: qt_sensor for QTrobot, nao_sensors for NAO/Pepper.
-    if is_qt:
+    if robot_type == "qtrobot":
         sensor_node = Node(
             package="ros2_robot_bridge",
             executable="qt_sensor.py",
@@ -107,9 +47,9 @@ def _make_nodes(context, *args, **kwargs):
             namespace=ns,
             output="screen",
             parameters=[{
-                "qt_host":   LaunchConfiguration("qt_host"),
-                "qt_port":   LaunchConfiguration("qt_port"),
-                "sensor_hz": LaunchConfiguration("sensor_poll_hz"),
+                "qt_host":   host,
+                "qt_port":   L("qt_port"),
+                "sensor_hz": L("sensor_poll_hz"),
             }],
         )
     else:
@@ -120,28 +60,62 @@ def _make_nodes(context, *args, **kwargs):
             namespace=ns,
             output="screen",
             parameters=[{
-                "robot_type":        LaunchConfiguration("robot_type"),
-                "naoqi_host":        LaunchConfiguration("naoqi_host"),
-                "naoqi_port":        LaunchConfiguration("naoqi_port"),
-                "poll_hz":           LaunchConfiguration("sensor_poll_hz"),
-                "sound_sensitivity": LaunchConfiguration("sound_sensitivity"),
+                "robot_type":        robot_type,
+                "naoqi_host":        host,
+                "naoqi_port":        L("naoqi_port"),
+                "poll_hz":           L("sensor_poll_hz"),
+                "sound_sensitivity": L("sound_sensitivity"),
             }],
         )
 
-    nodes = common_nodes + [sensor_node]
+    return sensor_node
+
+
+def _make_bridge_nodes(host, robot_type):
+    """Bridge pour un robot, lancé uniquement si woz non activé, 
+    sinon woz gére l'instancitaion des Nodes"""
+    ns = f"{robot_type}_{host.split('.')[-1]}"
+    L = LaunchConfiguration
+
+    if robot_type == "qtrobot":
+        return Node(package="ros2_robot_bridge", executable="qt_bridge.py",
+                    name="qt_bridge", namespace=ns, output="screen",
+                    parameters=[{"qt_host": host, "qt_port": L("qt_port")}])
+    return Node(package="ros2_robot_bridge", executable="nao_bridge.py",
+                name="nao_bridge", namespace=ns, output="screen",
+                parameters=[{"naoqi_host": host, "naoqi_port": L("naoqi_port")}])
+
+
+def _make_nodes(context, *args, **kwargs):
+    L = LaunchConfiguration
+    nao_hosts = _split(L("naoqi_host").perform(context))
+    qt_hosts = _split(L("qt_host").perform(context))
+    woz_enabled = L("woz").perform(context).lower() == "true"
+    sensors_enabled = L("sensors").perform(context).lower() == "true"
+
+    robots = [(h, "nao") for h in nao_hosts] + [(h, "qtrobot")
+                                                for h in qt_hosts]
+    nodes = []
+    for host, robot_type in robots:
+        if sensors_enabled:
+            nodes.append(_make_sensor_node(host, robot_type))
+        if not woz_enabled:
+            nodes.append(_make_bridge_nodes(host, robot_type))
 
     if woz_enabled:
+        params = {
+            "woz_host": L("woz_host"),
+            "woz_port": L("woz_port"),
+            "language": L("woz_language")
+        }
+        if nao_hosts:
+            params["naoqi_hosts"] = nao_hosts
+        if qt_hosts:
+            params["qt_hosts"] = qt_hosts
+
         nodes.append(Node(
-            package="ros2_robot_bridge",
-            executable="woz_node.py",
-            name="woz_node",
-            namespace=ns,
-            output="screen",
-            parameters=[{
-                "woz_host": LaunchConfiguration("woz_host"),
-                "woz_port": LaunchConfiguration("woz_port"),
-                "language": LaunchConfiguration("woz_language"),
-            }],
+            package="ros2_robot_bridge", executable="woz_node.py",
+            output="screen", parameters=[params]
         ))
 
     return nodes
@@ -149,11 +123,7 @@ def _make_nodes(context, *args, **kwargs):
 
 def generate_launch_description() -> LaunchDescription:
     args = [
-        DeclareLaunchArgument("robot_type",     default_value="nao",
-                              description="Robot family: nao | qtrobot"),
-        DeclareLaunchArgument("robot_version",  default_value="",
-                              description="Version: v5|v6 (NAO)  qt1|qt2 (QTrobot)  v1|v1.8|v2 (Pepper) — optional for NAO/Pepper"),
-        DeclareLaunchArgument("naoqi_host",     default_value="192.168.1.100",
+        DeclareLaunchArgument("naoqi_host",     default_value="",
                               description="IP address of the NAO robot"),
         DeclareLaunchArgument("naoqi_port",     default_value="9559",
                               description="NAOqi port on the robot (default 9559)"),
@@ -161,14 +131,12 @@ def generate_launch_description() -> LaunchDescription:
                               description="Connection scheme: tcp (NAO) or tcps (Pepper TLS gateway)"),
         DeclareLaunchArgument("naoqi_ssl_cert", default_value="",
                               description="CA certificate path for tcps connections (Pepper gateway)"),
-        DeclareLaunchArgument("qt_host",        default_value="192.168.100.1",
+        DeclareLaunchArgument("qt_host",        default_value="",
                               description="IP address of QTrobot rosbridge"),
         DeclareLaunchArgument("qt_port",        default_value="9090",
                               description="rosbridge port on QTrobot side"),
         DeclareLaunchArgument("queue_commands",   default_value="false",
                               description="Buffer commands for sequential execution"),
-        DeclareLaunchArgument("cmd_timeout_s",    default_value="10.0",
-                              description="Seconds before a queued command expires"),
         DeclareLaunchArgument("sensor_poll_hz",   default_value="20.0",
                               description="Sensor polling frequency in Hz (buttons, sonar, battery, audio)"),
         DeclareLaunchArgument("sound_sensitivity", default_value="0.5",
@@ -181,5 +149,7 @@ def generate_launch_description() -> LaunchDescription:
                               description="WOZ Flask port"),
         DeclareLaunchArgument("woz_language", default_value="fr-FR",
                               description="TTS language code for WOZ speech commands"),
+        DeclareLaunchArgument("sensors", default_value="false",
+                              description="Launch sensor nodes")
     ]
     return LaunchDescription(args + [OpaqueFunction(function=_make_nodes)])

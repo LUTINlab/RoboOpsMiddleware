@@ -51,21 +51,24 @@ class QTSensor(SensorBase):
         # ~2 Hz so 10 Hz is effectively "forward everything". Set to 0 to disable throttle.
         self.declare_parameter("sensor_hz", 10.0)
 
-        self._host      = self.get_parameter("qt_host").value
-        self._port      = self.get_parameter("qt_port").value
+        self._host = self.get_parameter("qt_host").value
+        self._port = self.get_parameter("qt_port").value
         self._sensor_hz = self.get_parameter("sensor_hz").value
 
         qos = 1  # only the latest value matters
 
-        self._pub_joints = self.create_publisher(JointState, "joint_states", qos)
-        self._pub_motors = self.create_publisher(String,     "motor_states", qos)
+        self._pub_joints = self.create_publisher(
+            JointState, "joint_states", qos)
+        self._pub_motors = self.create_publisher(
+            String,     "motor_states", qos)
 
-        self._client        = None
-        self._subs: list    = []
-        self._last_joint_t  = 0.0
+        self._client = None
+        self._subs: list = []
+        self._last_joint_t = 0.0
 
         self.get_logger().info(
-            f"[QTSensor] Connecting to rosbridge @ {self._host}:{self._port} ..."
+            f"[QTSensor] Connecting to rosbridge @ {
+                self._host}:{self._port} ..."
         )
         self._start_connect()
 
@@ -117,19 +120,22 @@ class QTSensor(SensorBase):
             self._last_joint_t = now
             js = JointState()
             js.header.stamp = self.get_clock().now().to_msg()
-            js.name         = msg.get("name", [])
-            js.position     = msg.get("position", [])
-            js.velocity     = msg.get("velocity", [])
-            js.effort       = msg.get("effort", [])
+            js.name = msg.get("name", [])
+            js.position = msg.get("position", [])
+            js.velocity = msg.get("velocity", [])
+            js.effort = msg.get("effort", [])
             self._pub_joints.publish(js)
 
         try:
-            sub = roslibpy.Topic(self._client, _QT_TOPIC_JOINTS, "sensor_msgs/JointState")
+            sub = roslibpy.Topic(
+                self._client, _QT_TOPIC_JOINTS, "sensor_msgs/JointState")
             sub.subscribe(_cb)
             self._subs.append(sub)
-            self.get_logger().info(f"[QTSensor] subscribed → {_QT_TOPIC_JOINTS}")
+            self.get_logger().info(
+                f"[QTSensor] subscribed → {_QT_TOPIC_JOINTS}")
         except Exception as exc:
-            self.get_logger().warning(f"[QTSensor] joints/state subscribe failed: {exc}")
+            self.get_logger().warning(
+                f"[QTSensor] joints/state subscribe failed: {exc}")
 
     def _subscribe_motors(self):
         """Bridge /qt_robot/motors/states → ROS2 motor_states (raw JSON string)."""
@@ -140,12 +146,15 @@ class QTSensor(SensorBase):
         try:
             # The message type for motors/states is not standardised across firmware
             # versions — subscribe as a generic type and forward as a JSON string.
-            sub = roslibpy.Topic(self._client, _QT_TOPIC_MOTORS, "qt_robot_interface/robot_state")
+            sub = roslibpy.Topic(self._client, _QT_TOPIC_MOTORS,
+                                 "qt_robot_interface/robot_state")
             sub.subscribe(_cb)
             self._subs.append(sub)
-            self.get_logger().info(f"[QTSensor] subscribed → {_QT_TOPIC_MOTORS}")
+            self.get_logger().info(
+                f"[QTSensor] subscribed → {_QT_TOPIC_MOTORS}")
         except Exception as exc:
-            self.get_logger().warning(f"[QTSensor] motors/states subscribe failed: {exc}")
+            self.get_logger().warning(
+                f"[QTSensor] motors/states subscribe failed: {exc}")
 
 
 def main(args=None):

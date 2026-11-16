@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-nao_sensors.py — Publishes NAO / Pepper sensor data as ROS2 topics.
+nao_sensor.py — Publishes NAO / Pepper sensor data as ROS2 topics.
 
 Connects to the robot via the qi SDK (same library as nao_bridge.py) and reads:
   - Touch sensors     (chest button, 3 head zones, 2 foot bumpers)
@@ -98,10 +98,10 @@ BATTERY_KEY = "Device/SubDeviceList/Battery/Charge/Sensor/Value"  # 0.0–1.0
 # azimuth  0 = directly in front, positive = left (robot frame)
 # elevation 0 = horizontal, positive = above
 
-SOUND_DETECTED_KEY  = "SoundDetected"
+SOUND_DETECTED_KEY = "SoundDetected"
 # Confirmed key name for NAOqi 2.1.x (discovered via getDataList at startup).
 # Older docs say "AnyDirection"; the robot actually writes to "SoundLocated".
-SOUND_LOCATION_KEY  = "ALSoundLocalization/SoundLocated"
+SOUND_LOCATION_KEY = "ALSoundLocalization/SoundLocated"
 
 
 class NaoSensors(SensorBase):
@@ -127,33 +127,39 @@ class NaoSensors(SensorBase):
 
         # Button/bumper publishers are created after connect() so we know the
         # robot model (NAO uses foot keys; Pepper uses platform/base keys).
-        self._btn_pubs   = {}
-        self._btn_keys   = BUTTON_KEYS_NAO   # updated on Pepper after connect
+        self._btn_pubs = {}
+        self._btn_keys = BUTTON_KEYS_NAO   # updated on Pepper after connect
 
         self._sonar_pubs = {
             side: self.create_publisher(Float32, f"sonar/{side}", qos)
             for side in SONAR_KEYS
         }
-        self._battery_pub       = self.create_publisher(Float32, "battery",                       qos)
-        self._sound_det_pub     = self.create_publisher(Bool,    "audio/sound_detected",          qos)
-        self._sound_az_pub      = self.create_publisher(Float32, "audio/localization/azimuth",    qos)
-        self._sound_el_pub      = self.create_publisher(Float32, "audio/localization/elevation",  qos)
-        self._sound_conf_pub    = self.create_publisher(Float32, "audio/localization/confidence", qos)
+        self._battery_pub = self.create_publisher(
+            Float32, "battery",                       qos)
+        self._sound_det_pub = self.create_publisher(
+            Bool,    "audio/sound_detected",          qos)
+        self._sound_az_pub = self.create_publisher(
+            Float32, "audio/localization/azimuth",    qos)
+        self._sound_el_pub = self.create_publisher(
+            Float32, "audio/localization/elevation",  qos)
+        self._sound_conf_pub = self.create_publisher(
+            Float32, "audio/localization/confidence", qos)
 
         # ── Internal state ───────────────────────────────────────────────────
-        self._session             = None
-        self._memory              = None   # ALMemory — sensor key-value store
-        self._sonar               = None   # ALSonar  — ultrasonic emitter control
-        self._sound_detection     = None   # ALSoundDetection  — sound presence
-        self._sound_localization  = None   # ALSoundLocalization — sound direction
+        self._session = None
+        self._memory = None   # ALMemory — sensor key-value store
+        self._sonar = None   # ALSonar  — ultrasonic emitter control
+        self._sound_detection = None   # ALSoundDetection  — sound presence
+        self._sound_localization = None   # ALSoundLocalization — sound direction
         # Timestamp of the last SoundDetected event we processed.
         # ALMemory never clears SoundDetected — we detect new sounds by
         # comparing the event timestamp to what we saw in the previous poll.
-        self._last_sound_ts       = None
+        self._last_sound_ts = None
         # Set to True once, to log the raw localization structure for diagnostics.
-        self._loc_logged          = False
+        self._loc_logged = False
 
-        self.get_logger().info("[Sensors] Node started — connecting to robot ...")
+        self.get_logger().info(
+            "[Sensors] Node started — connecting to robot ...")
         self._start_connect()
 
     # ── Connection ───────────────────────────────────────────────────────────
@@ -161,7 +167,8 @@ class NaoSensors(SensorBase):
     def connect(self):
         """Open a qi session and acquire service proxies. Runs in a background thread."""
         if not _HAS_QI:
-            self.get_logger().error("[Sensors] qi SDK not installed — node inactive.")
+            self.get_logger().error(
+                "[Sensors] qi SDK not installed — node inactive.")
             return
 
         host = self.get_parameter("naoqi_host").value
@@ -171,7 +178,8 @@ class NaoSensors(SensorBase):
             self._session = qi.Session()
             self._session.connect(f"tcp://{host}:{port}")
         except Exception as exc:
-            self.get_logger().error(f"[Sensors] Connection to {host}:{port} failed — {exc}")
+            self.get_logger().error(f"[Sensors] Connection to {
+                host}:{port} failed — {exc}")
             return
 
         # ALMemory: the central sensor/actuator key-value store.
@@ -191,10 +199,12 @@ class NaoSensors(SensorBase):
 
         if is_pepper:
             self._btn_keys = BUTTON_KEYS_PEPPER
-            self.get_logger().info("[Sensors] Pepper detected — using platform bumper keys.")
+            self.get_logger().info(
+                "[Sensors] Pepper detected — using platform bumper keys.")
         else:
             self._btn_keys = BUTTON_KEYS_NAO
-            self.get_logger().info("[Sensors] NAO detected — using foot bumper keys.")
+            self.get_logger().info(
+                "[Sensors] NAO detected — using foot bumper keys.")
 
         # Create button/bumper publishers now that we know which keys to use.
         qos = 1
@@ -215,19 +225,23 @@ class NaoSensors(SensorBase):
         try:
             self._sound_detection = self._session.service("ALSoundDetection")
             sensitivity = self.get_parameter("sound_sensitivity").value
-            self._sound_detection.setParameter("Sensitivity", float(sensitivity))
+            self._sound_detection.setParameter(
+                "Sensitivity", float(sensitivity))
             self._sound_detection.subscribe("ros2_sensors")
             self.get_logger().info(
-                f"[Sensors] ALSoundDetection active (sensitivity={sensitivity:.2f})"
+                f"[Sensors] ALSoundDetection active (sensitivity={
+                    sensitivity:.2f})"
             )
         except Exception as exc:
-            self.get_logger().warning(f"[Sensors] ALSoundDetection unavailable: {exc}")
+            self.get_logger().warning(
+                f"[Sensors] ALSoundDetection unavailable: {exc}")
 
         # ALSoundLocalization analyses the four microphones to estimate the 3-D
         # direction of the loudest sound source (azimuth + elevation in radians).
         # It writes to ALMemory after every analysis frame (roughly 170 ms).
         try:
-            self._sound_localization = self._session.service("ALSoundLocalization")
+            self._sound_localization = self._session.service(
+                "ALSoundLocalization")
             self._sound_localization.subscribe("ros2_sensors")
             self.get_logger().info("[Sensors] ALSoundLocalization active.")
             # Discover the real ALMemory key name for this NAOqi version.
@@ -235,13 +249,16 @@ class NaoSensors(SensorBase):
             # so we do a speculative query and log whatever is already there.
             try:
                 loc_keys = self._memory.getDataList("ALSoundLocalization")
-                self.get_logger().info(f"[Sensors] ALSoundLocalization ALMemory keys: {loc_keys}")
+                self.get_logger().info(
+                    f"[Sensors] ALSoundLocalization ALMemory keys: {loc_keys}")
             except Exception:
                 pass
         except Exception as exc:
-            self.get_logger().warning(f"[Sensors] ALSoundLocalization unavailable: {exc}")
+            self.get_logger().warning(
+                f"[Sensors] ALSoundLocalization unavailable: {exc}")
 
-        self.get_logger().info(f"[Sensors] Connected to {host}:{port} — sensors active.")
+        self.get_logger().info(f"[Sensors] Connected to {
+            host}:{port} — sensors active.")
 
         self._start_polling(self.get_parameter("poll_hz").value)
 
@@ -315,11 +332,12 @@ class NaoSensors(SensorBase):
         try:
             loc = self._memory.getData(SOUND_LOCATION_KEY)
             if not self._loc_logged and loc is not None:
-                self.get_logger().info(f"[Sensors] Raw localization value: {loc}")
+                self.get_logger().info(
+                    f"[Sensors] Raw localization value: {loc}")
                 self._loc_logged = True
             if loc and len(loc) >= 2 and loc[1] and len(loc[1]) >= 3:
-                az   = float(loc[1][0])
-                el   = float(loc[1][1])
+                az = float(loc[1][0])
+                el = float(loc[1][1])
                 conf = float(loc[1][2])
                 self._sound_az_pub.publish(Float32(data=az))
                 self._sound_el_pub.publish(Float32(data=el))
@@ -338,7 +356,7 @@ class NaoSensors(SensorBase):
                 except Exception:
                     pass
         self._session = None
-        self._memory  = None
+        self._memory = None
 
 
 def main(args=None):

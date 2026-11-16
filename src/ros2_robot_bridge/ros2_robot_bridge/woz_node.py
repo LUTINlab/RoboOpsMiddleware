@@ -4,7 +4,7 @@ woz_node.py — Wizard-of-Oz web interface with multi-robot support.
 
 Each connected robot gets its own WOZ session at /r/<rid>/.
 The /robots page lets the operator add and disconnect robots.
-Commands execute directly on the robot via qi (NAO/Pepper).
+Commands are executed through RobotBridge sub-classes
 """
 import math
 import os
@@ -16,13 +16,14 @@ import time
 
 import rclpy
 from rclpy.node import Node
+from rclpy.executors import MultiThreadedExecutor
 from std_msgs.msg import String as _RosString
 from ros2_robot_bridge.base_bridge import RobotBridge
 from ros2_robot_bridge.nao_bridge import NaoBridge
 from ros2_robot_bridge.qt_bridge import QTBridge
 
 try:
-    from ros2_robot_bridge.msg import RobotConfig
+    from rclpy.parameter import Parameter, ParameterDescriptor, ParameterType
     _HAS_MSG = True
 except ImportError:
     _HAS_MSG = False
@@ -167,11 +168,12 @@ _HEAD_MAP = {
 
 
 class RobotSession:
-    def __init__(self, rid: int, bridge: RobotBridge, language: str):
+    def __init__(self, rid: int, bridge: RobotBridge, language: str, cmd_pub):
         self.rid = rid
         self.bridge = bridge
-        self.robot_type = "qt" if isinstance(bridge, QTBridge) else "nao"
+        self.robot_type = "qtrobot" if isinstance(bridge, QTBridge) else "nao"
         self.language = language
+        self.cmd_publisher = cmd_pub
 
         # Woz related info
         self.child_name = ''
@@ -184,6 +186,7 @@ class RobotSession:
         self.connected = False
         self.connecting = True
         self.error = ''
+        self._closed = False
 
     def connect(self):
         self.connecting = True
@@ -192,6 +195,9 @@ class RobotSession:
 
         try:
             self.bridge.connect()
+            if self._closed:
+                self.bridge.disconnect()
+                return
             self.connected = self.bridge.connected
 
             if not self.connected:
@@ -199,61 +205,52 @@ class RobotSession:
 
         except Exception as exc:
             self.error = str(exc)
-            raise
+            self.bridge.log_warning(
+                f'[WOZ] Robot {self.rid} connexion échouée: {exc}'
+            )
 
         finally:
             self.connecting = False
 
+    def connect_async(self):
+        self.connecting = True
+        threading.Thread(target=self.connect, daemon=True).start()
+
     def disconnect(self):
+        self._closed = True
+        self.connected = False
+        if self.auto_timer:
+            self.auto_timer.cancel()
+        self.stop_program()
         self.bridge.disconnect()
 
     def exec_cmd(self, action: str, **kwargs):
-        try:
-            if action == 'speak':
-                self.bridge.do_speak(RobotCmd(action='speak', text=kwargs.get(
-                    'text', ''), language=kwargs.get('language', 'fr-FR')))
+        msg = RobotCmd()
 
-            elif action == 'move':
-                self.bridge.do_move(RobotCmd(action='move', motion_name=kwargs.get(
-                    'motion_name', ''), speed=float(kwargs.get('speed', 0.5))))
+        if action == 'speak':
+            msg.action = 'speak'
+            msg.text = kwargs.get('text', '')
+            msg.language = kwargs.get('language', 'fr-FR')
 
-            elif action == 'display':
-                if kwargs.get('image_path'):
-                    self.bridge.do_display(RobotCmd(
-                        action='display',
-                        image_path=kwargs['image_path'],
-                        emotion=kwargs.get('emotion', ''),
-                        duration_ms=int(kwargs.get('duration_ms', 0)),
-                    ))
+        elif action == 'move':
+            msg.action = 'move'
+            msg.motion_name = kwargs.get('motion_name', '')
+            msg.speed = float(kwargs.get('speed', 0.5))
 
-                elif kwargs.get('emotion'):
-                    self.bridge.do_display(RobotCmd(
-                        action='display',
-                        emotion=kwargs['emotion'],
-                    ))
+        elif action == 'display':
+            msg.action = 'display'
+            msg.emotion = kwargs.get('emotion', '')
+            msg.led_name = kwargs.get('led_name', '')
+            msg.color = kwargs.get('color', 'white')
 
-                else:
-                    self.bridge.do_display(RobotCmd(
-                        action='display',
-                        led_name=kwargs.get('led_name', ''),
-                        color=kwargs.get('color', 'white'),
-                    ))
-
-            elif action == 'relax':
-                self.bridge.do_stiffness(RobotCmd(action='move', motion_name=kwargs.get(
-                    'motion_name', 'body'), speed=float(kwargs.get('speed', 0.0))), False)
-
-            elif action == 'stiffen':
-                self.bridge.do_stiffness(RobotCmd(action='move', motion_name=kwargs.get(
-                    'motion_name', 'body'), speed=float(kwargs.get('speed', 0.0))), True)
-
-            elif action == 'volume':
-                self.bridge.do_volume(
-                    RobotCmd(action='move', motion_name='vol', speed=float(kwargs.get('speed', 0.5))))
-
-        except Exception as exc:
+        else:
             self.bridge.log_warning(
-                f'[WOZ] Robot {self.rid} exec error ({action}): {exc}')
+                f'[WOZ] Unknown command: {action}'
+            )
+            return
+
+        self.cmd_publisher.publish(msg)
+
     # State machine
 
     def on_button(self, button_name: str):
@@ -439,17 +436,31 @@ class RobotSession:
 
 class WozNode(Node):
 
-    def __init__(self):
+    def __init__(self, executor):
         super().__init__('woz_node')
 
         self.declare_parameter('woz_host', '0.0.0.0')
         self.declare_parameter('woz_port', 5555)
         self.declare_parameter('language', 'fr-FR')
+        self.declare_parameter('naoqi_hosts', Parameter.Type.STRING_ARRAY)
+        self.declare_parameter('qt_hosts', Parameter.Type.STRING_ARRAY)
 
         self._lang = self.get_parameter('language').value
-        self._robots: dict[int, RobotSession] = {}
-        self._next_rid = 0
+
         self._robots_lock = threading.Lock()
+        self._robots = {}
+        self._next_rid = 0
+        self._executor = executor
+
+        def empty(n): return Parameter(n, Parameter.Type.STRING_ARRAY, [])
+        nao_hosts = self.get_parameter_or(
+            'naoqi_hosts', empty('naoqi_hosts')).value
+        qt_hosts = self.get_parameter_or('qt_hosts', empty('qt_hosts')).value
+
+        for host in nao_hosts:
+            self.add_robot(host, 'nao')
+        for host in qt_hosts:
+            self.add_robot(host, 'qtrobot')
 
         self._discovery = RobotDiscovery()
         self._discovery.start()
@@ -472,18 +483,47 @@ class WozNode(Node):
         self.get_logger().info(
             f'[WOZ] Web interface → https://{display_host}:{port}')
 
+    def destroy_node(self):
+        with self._robots_lock:
+            sessions = list(self._robots.values())
+            self._robots.clear()
+
+        for s in sessions:
+            try:
+                s.disconnect()
+            except Exception as exc:
+                self.get_logger().warning(
+                    f'[WOZ] Erreur à la déconnexion du robot {s.rid}: {exc}'
+                )
+        stop = getattr(self._discovery, 'stop', None)
+        if callable(stop):
+            try:
+                stop()
+            except Exception as exc:
+                self.get_logger().warning(
+                    f'[WOZ] Erreur à l\'arrêt de la discovery : {exc}'
+                )
+
+        super().destroy_node()
     # ── Robot management ──────────────────────────────────────────────────────
 
     def add_robot(self, host: str, robot_type: str) -> int:
+
         with self._robots_lock:
             rid = self._next_rid
             self._next_rid += 1
+        octet = host.split('.')[-1]
+        ns = f"{robot_type}_{octet}"
+        publish_topic = f"/{ns}/robot_cmd"
+        publisher = self.create_publisher(RobotCmd, publish_topic, 10)
         bridge = QTBridge(
-            rid, host) if robot_type == "qt" else NaoBridge(rid, host)
-        session = RobotSession(rid, bridge, self._lang)
-        session.connect()
+            rid, host, ns) if robot_type == "qtrobot" else NaoBridge(rid, host, ns)
+        self._executor.add_node(bridge)
+        session = RobotSession(rid, bridge, self._lang, publisher)
         with self._robots_lock:
             self._robots[rid] = session
+
+        session.connect_async()
         self.get_logger().info(
             f"[WOZ] add_robot(rid={rid}, host={host!r}, type={robot_type!r})"
         )
@@ -494,6 +534,9 @@ class WozNode(Node):
             session = self._robots.pop(rid, None)
         if session:
             session.disconnect()
+            self._executor.remove_node(session.bridge)
+            session.bridge.destroy_node()
+            self.destroy_publisher(session.cmd_publisher)
 
     def get_robot(self, rid: int) -> 'RobotSession | None':
         return self._robots.get(rid)
@@ -813,13 +856,15 @@ def _register_routes(app: 'Flask', node: WozNode):
 
 def main(args=None):
     rclpy.init(args=args)
-    node = WozNode()
+    executor = MultiThreadedExecutor()
+    node = WozNode(executor)
     try:
-        rclpy.spin(node)
+        executor.spin()
     except KeyboardInterrupt:
         pass
     finally:
         node.destroy_node()
+        executor.shutdown()
         rclpy.try_shutdown()
 
 

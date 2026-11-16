@@ -1,3 +1,0 @@
-[INFO] [launch]: All log files can be found below /home/marceau/.ros/log/2026-11-10-17-19-52-050043-FaitDaurade-93668
-[INFO] [launch]: Default logging verbosity is set to INFO
-[ERROR] [launch]: Caught exception in launch (see debug for traceback): executable 'woz_node.py' not found on the libexec directory '/home/marceau/RoboOpsMiddleware/install/ros2_robot_bridge/lib/ros2_robot_bridge' 

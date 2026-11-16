@@ -9,6 +9,7 @@ import rclpy
 import ros2_robot_bridge
 
 SRC = Path(__file__).resolve().parents[1] / "ros2_robot_bridge"
+TEST_RID = 9999
 
 
 def pytest_addoption(parser):
@@ -64,7 +65,7 @@ def bridge(ros, monkeypatch):
     monkeypatch.setattr(nb.threading, "Thread", SyncThread)
     monkeypatch.setattr(nb.time, "sleep", lambda s: None)
 
-    bridge = nb.NaoBridge()
+    bridge = nb.NaoBridge(TEST_RID, "127.0.0.1")
     bridge._tts_proxy = MagicMock()
     bridge._motion_proxy = MagicMock()
     bridge._posture_proxy = MagicMock()

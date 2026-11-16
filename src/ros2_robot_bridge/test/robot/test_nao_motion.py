@@ -7,6 +7,17 @@ from ros2_robot_bridge.msg import RobotCmd
 from helpers import wait_until_still, wait_for, StepSpy, clamp_to_limits, check_records
 
 
+LOOPS = list(n for n, g in nao_behavior_tables.GESTURES.items()
+             if isinstance(g, dict))
+
+ONE_SHOTS = list(
+    n for n, g in nao_behavior_tables.GESTURES.items() if isinstance(g, list))
+
+BEHAVIORS = nao_behavior_tables.BEHAVIORS
+DANGEROUS_BEHAVIORS_PATH = [
+    "animations/Stand/Waiting/Stretch_3", "animations/Stand/Waiting/SpaceShuttle_1"]
+
+
 def test_posture_stand(real_bridge, witness, safe_robot):
     real_bridge.do_move(RobotCmd(motion_name="stand", speed=1))
     posture = witness.service("ALRobotPosture")
@@ -41,11 +52,6 @@ def _overshadowed(name):
     return None
 
 
-ONE_SHOTS = list(set(sorted(n for n, g in nao_behavior_tables.GESTURES.items()
-                            if isinstance(g, list))) | set(sorted(n for n, g in nao_bridge.GESTURES.items()
-                                                                  if isinstance(g, list))))
-
-
 @pytest.mark.oneshot
 @pytest.mark.parametrize("name", ONE_SHOTS)
 def test_each_oneshot_gesture(name, real_bridge, witness, safe_robot):
@@ -70,11 +76,6 @@ def test_each_oneshot_gesture(name, real_bridge, witness, safe_robot):
     records = list(spy.records)
     errors = check_records(records, witness_motion)
     assert not errors, "\n".join(errors)
-
-
-LOOPS = list(set(sorted(n for n, g in nao_behavior_tables.GESTURES.items()
-                        if isinstance(g, dict))) | set(sorted(n for n, g in nao_bridge.GESTURES.items()
-                                                              if isinstance(g, dict))))
 
 
 @pytest.mark.loop
@@ -104,24 +105,20 @@ def test_repeating_gestures(name, real_bridge, witness, safe_robot):
         return (len(spy.records) >= step_before_stop + len(cleanup)
                 and [r[1] for r in tail] == [list(s[1]) for s in cleanup])
 
-    assert wait_for(cleanup_done, timeout=30.0), "cleanup non executé"
+        assert wait_for(
+            cleanup_done, timeout=30.0), "cleanup non executé"
 
-    records = list(spy.records)
-    body = records[:-len(cleanup)]
+        records = list(spy.records)
+        body = records[:-len(cleanup)]
 
-    expected = [list(s[1]) for s in init]
-    expected += [list(loop[i % len(loop)][1])
-                 for i in range(len(body) - len(init))]
-    assert [r[1]
-            for r in body] == expected, "séquence init/loop inattendue"
+        expected = [list(s[1]) for s in init]
+        expected += [list(loop[i % len(loop)][1])
+                     for i in range(len(body) - len(init))]
+        assert [r[1]
+                for r in body] == expected, "séquence init/loop inattendue"
 
-    errors = check_records(records, motion)
-    assert not errors, "\n".join(errors)
-
-
-BEHAVIORS = nao_behavior_tables.BEHAVIORS
-DANGEROUS_BEHAVIORS_PATH = [
-    "animations/Stand/Waiting/Stretch_3", "animations/Stand/Waiting/SpaceShuttle_1"]
+        errors = check_records(records, motion)
+        assert not errors, "\n".join(errors)
 
 
 @pytest.mark.behavior
@@ -137,7 +134,8 @@ def test_behaviors_installed(witness):
 @pytest.mark.parametrize("name", BEHAVIORS)
 def test_behavior_runs_to_completion(name, real_bridge, witness, safe_robot):
     path = BEHAVIORS[name]
-    robot_model = witness.service("ALRobotModel").getRobotType().lower()
+    robot_model = witness.service(
+        "ALRobotModel").getRobotType().lower()
     manager = witness.service("ALBehaviorManager")
     motion = witness.service("ALMotion")
     posture = witness.service("ALRobotPosture")
@@ -153,23 +151,24 @@ def test_behavior_runs_to_completion(name, real_bridge, witness, safe_robot):
         if path in DANGEROUS_BEHAVIORS_PATH:
             pytest.skip(reason="Mouvement dangereux pour le robot")
 
-        real_bridge.do_move(RobotCmd(motion_name=name, speed=1.0))
+            real_bridge.do_move(RobotCmd(motion_name=name, speed=1.0))
 
-        started = wait_for(
-            lambda: manager.isBehaviorRunning(path), timeout=5.0)
+            started = wait_for(
+                lambda: manager.isBehaviorRunning(path), timeout=5.0)
 
-        assert started, f"{path} n'a jamais démarré"
+            assert started, f"{path} n'a jamais démarré"
 
-        finished = wait_for(lambda: not manager.isBehaviorRunning(
-            path), timeout=60.0, step=0.25)
+            finished = wait_for(lambda: not manager.isBehaviorRunning(
+                path), timeout=60.0, step=0.25)
 
-        assert finished, f"{path} n'a pas terminé en 60s"
+            assert finished, f"{path} n'a pas terminé en 60s"
 
-        # motion.waitUntilMoveIsFinished()
-        tolerance = 0.02 if robot_model == "nao" else 0.05
-        wait_until_still(lambda: motion.getAngles("Body", True),
-                         tolerance, window=1.5, timeout=30.0)
-        assert posture.getPostureFamily() == "Standing", \
-            f"posture finale : {posture.getPosture()} (démarré : {started})"
+            # motion.waitUntilMoveIsFinished()
+            tolerance = 0.02 if robot_model == "nao" else 0.05
+            wait_until_still(lambda: motion.getAngles("Body", True),
+                             tolerance, window=1.5, timeout=30.0)
+            assert posture.getPostureFamily() == "Standing", \
+                f"posture finale : {posture.getPosture()} (démarré : {
+                started})"
     finally:
         audio.setOutputVolume(prev_volume)

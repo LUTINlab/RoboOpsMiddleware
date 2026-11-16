@@ -38,6 +38,7 @@ install(FILES
   ros2_robot_bridge/base_sensor.py
   ros2_robot_bridge/woz_states.py
   ros2_robot_bridge/nao_behavior_tables.py
+  ros2_robot_bridge/qt_motion_tables.py
   ros2_robot_bridge/robot_discovery.py
   ros2_robot_bridge/nao_bridge.py
   ros2_robot_bridge/nao_sensors.py
