@@ -236,12 +236,21 @@ class RobotSession:
             msg.action = 'move'
             msg.motion_name = kwargs.get('motion_name', '')
             msg.speed = float(kwargs.get('speed', 0.5))
+            msg.duration_ms = int(kwargs.get('duration_ms', 2000))
 
         elif action == 'display':
             msg.action = 'display'
             msg.emotion = kwargs.get('emotion', '')
             msg.led_name = kwargs.get('led_name', '')
             msg.color = kwargs.get('color', 'white')
+
+        elif action in ('relax', 'stiffen'):
+            msg.action = action
+            msg.motion_name = kwargs.get('motion_name', 'body')
+
+        elif action == 'volume':
+            msg.action = 'volume'
+            msg.value = float(kwargs.get('value', 50)) / 100.0
 
         else:
             self.bridge.log_warning(
@@ -437,13 +446,22 @@ class RobotSession:
 class WozNode(Node):
 
     def __init__(self, executor):
+        import sys
+        import av
+        import faster_whisper
         super().__init__('woz_node')
+        self.get_logger().info(
+            f"[WOZ] python={sys.executable} av={
+                av.__version__} ({av.__file__}) "
+            f"faster_whisper={faster_whisper.__version__}")
 
         self.declare_parameter('woz_host', '0.0.0.0')
         self.declare_parameter('woz_port', 5555)
         self.declare_parameter('language', 'fr-FR')
         self.declare_parameter('naoqi_hosts', Parameter.Type.STRING_ARRAY)
         self.declare_parameter('qt_hosts', Parameter.Type.STRING_ARRAY)
+        self.declare_parameter('sensors', False)
+        self.declare_parameter('sound_sensitivity', 0.5)
 
         self._lang = self.get_parameter('language').value
 
@@ -451,6 +469,11 @@ class WozNode(Node):
         self._robots = {}
         self._next_rid = 0
         self._executor = executor
+
+        self._sensors_enabled = self.get_parameter('sensors').value
+        self._sound_sensitivity = self.get_parameter(
+            'sound_sensitivity'
+        ).value
 
         def empty(n): return Parameter(n, Parameter.Type.STRING_ARRAY, [])
         nao_hosts = self.get_parameter_or(
@@ -517,7 +540,7 @@ class WozNode(Node):
         publish_topic = f"/{ns}/robot_cmd"
         publisher = self.create_publisher(RobotCmd, publish_topic, 10)
         bridge = QTBridge(
-            rid, host, ns) if robot_type == "qtrobot" else NaoBridge(rid, host, ns)
+            rid, host, ns, sensors=self._sensors_enabled) if robot_type == "qtrobot" else NaoBridge(rid, host, ns, sensors=self._sensors_enabled, sound_sensitivity=self._sound_sensitivity)
         self._executor.add_node(bridge)
         session = RobotSession(rid, bridge, self._lang, publisher)
         with self._robots_lock:
@@ -769,8 +792,8 @@ def _register_routes(app: 'Flask', node: WozNode):
 
         if 'volume' in payload:
             try:
-                level = max(0.0, min(1.0, float(payload['volume']) / 100.0))
-                session.exec_cmd(action='volume', speed=level)
+                level = max(0.0, min(100.0, float(payload['volume'])))
+                session.exec_cmd(action='volume', value=level)
             except (ValueError, TypeError):
                 pass
             return jsonify({})
@@ -834,6 +857,10 @@ def _register_routes(app: 'Flask', node: WozNode):
             )
 
         try:
+            import sys
+            import av
+            node.get_logger().info(f"[WOZ] python={sys.executable} av={
+                av.__version__} {av.__file__}")
             segments, _ = model.transcribe(
                 tmp_path, language='fr', initial_prompt=prompt,
                 beam_size=5, temperature=temperature,
@@ -845,6 +872,10 @@ def _register_routes(app: 'Flask', node: WozNode):
                 rid} Whisper heard: {text!r}')
             return jsonify({'text': text})
         except Exception as exc:
+            import sys
+            import av
+            node.get_logger().info(f"[WOZ] python={sys.executable} av={
+                av.__version__} {av.__file__}")
             node.get_logger().warning(f'[WOZ] Session {
                 rid} Whisper error: {exc}')
             return jsonify({'error': str(exc)}), 500

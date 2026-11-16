@@ -33,44 +33,6 @@ def _split(value: str) -> list[str]:
     return [h.strip() for h in value.split(",") if h.strip()]
 
 
-def _make_sensor_node(host, robot_type):
-    """Sensor node : qt_sensor for QTRobot, nao_sensors for NAO/Pepper"""
-    ns = f"{robot_type}_{host.split('.')[-1]}"
-    L = LaunchConfiguration
-
-    # Sensor node: qt_sensor for QTrobot, nao_sensors for NAO/Pepper.
-    if robot_type == "qtrobot":
-        sensor_node = Node(
-            package="ros2_robot_bridge",
-            executable="qt_sensor.py",
-            name="qt_sensor",
-            namespace=ns,
-            output="screen",
-            parameters=[{
-                "qt_host":   host,
-                "qt_port":   L("qt_port"),
-                "sensor_hz": L("sensor_poll_hz"),
-            }],
-        )
-    else:
-        sensor_node = Node(
-            package="ros2_robot_bridge",
-            executable="nao_sensors.py",
-            name="nao_sensors",
-            namespace=ns,
-            output="screen",
-            parameters=[{
-                "robot_type":        robot_type,
-                "naoqi_host":        host,
-                "naoqi_port":        L("naoqi_port"),
-                "poll_hz":           L("sensor_poll_hz"),
-                "sound_sensitivity": L("sound_sensitivity"),
-            }],
-        )
-
-    return sensor_node
-
-
 def _make_bridge_nodes(host, robot_type):
     """Bridge pour un robot, lancé uniquement si woz non activé, 
     sinon woz gére l'instancitaion des Nodes"""
@@ -96,17 +58,17 @@ def _make_nodes(context, *args, **kwargs):
     robots = [(h, "nao") for h in nao_hosts] + [(h, "qtrobot")
                                                 for h in qt_hosts]
     nodes = []
-    for host, robot_type in robots:
-        if sensors_enabled:
-            nodes.append(_make_sensor_node(host, robot_type))
-        if not woz_enabled:
+    if not woz_enabled:
+        for host, robot_type in robots:
             nodes.append(_make_bridge_nodes(host, robot_type))
 
     if woz_enabled:
         params = {
             "woz_host": L("woz_host"),
             "woz_port": L("woz_port"),
-            "language": L("woz_language")
+            "language": L("woz_language"),
+            "sensors": L("sensors"),
+            "sound_sensitivity": L("sound_sensitivity")
         }
         if nao_hosts:
             params["naoqi_hosts"] = nao_hosts

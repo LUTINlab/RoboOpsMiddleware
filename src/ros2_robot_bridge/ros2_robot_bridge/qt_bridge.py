@@ -4,6 +4,7 @@
 import threading
 import time
 import rclpy
+from ros2_robot_bridge.qt_sensor import QTSensor
 from ros2_robot_bridge.base_bridge import RobotBridge
 from ros2_robot_bridge.msg import RobotCmd, RobotConfig
 from ros2_robot_bridge.qt_motion_tables import (QT_TOPICS, QT_JOINT_TOPICS,
@@ -30,6 +31,8 @@ class QTBridge(RobotBridge):
 
         self.declare_parameter("qt_host", host)
         self.declare_parameter("qt_port", port)
+        self.declare_parameter("sensors", False)
+        self.declare_parameter("sound_sensitivity", 0.5)
 
         self._host = host
         self._port = port
@@ -37,9 +40,14 @@ class QTBridge(RobotBridge):
 
         self._client = None
         self._pubs: dict = {}
+        self._sensor = None
         self._joint_positions: dict = {}
         self._joint_names_logged = False
         self._connect_lock = threading.Lock()
+
+        if self.get_parameter("sensors").get_parameter_value().bool_value():
+            self._sensor = QTSensor(self)
+
     # ------------------------------------------------------------------
     # Lifecycle
     # ------------------------------------------------------------------
@@ -51,6 +59,8 @@ class QTBridge(RobotBridge):
 
     def _on_deactivate(self):
         """Clear publisher cache on deactivation."""
+        if self._sensor is not None:
+            self._sensor.stop()
         self._pubs.clear()
         self._joint_names_logged = False
 
@@ -91,6 +101,9 @@ class QTBridge(RobotBridge):
 
     def disconnect(self):
         """Terminate the roslibpy WebSocket cleanly."""
+        if self._sensor is not None:
+            self._sensor.stop()
+
         if self._client:
             try:
                 self._client.terminate()
@@ -197,6 +210,9 @@ class QTBridge(RobotBridge):
                 self._pubs[key] = t
                 self.get_logger().info(
                     f"[QtBridge] pre-advertised {topic_name}")
+
+        if self._sensor is not None:
+            self._sensor.start(self._client)
 
     # ------------------------------------------------------------------
     # Internal helpers

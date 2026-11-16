@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 # NAO / Pepper bridge adapter.
 # Translates RobotCmd messages into NAOqi service calls via the qi SDK.
-# Falls back to ROS topics (/speech, /joint_angles, /cmd_vel) when qi is unavailable.
+# Falls back to ROS topics (/ns/speech, /ns/joint_angles, /ns/cmd_vel) when
+# qi is unavailable.
+
 import threading
 import time
 import rclpy
 from std_msgs.msg import String
 from geometry_msgs.msg import Twist
 from naoqi_bridge_msgs.msg import JointAnglesWithSpeed
+from ros2_robot_bridge.nao_sensor import NaoSensor
+from ros2_robot_bridge.msg import RobotCmd
 from ros2_robot_bridge.base_bridge import RobotBridge
-from ros2_robot_bridge.msg import RobotCmd, RobotConfig
 from ros2_robot_bridge.nao_behavior_tables import GESTURES, QT_TO_NAO_MOTION, BEHAVIORS, QT_TO_NAO_BEHAVIOR, BEHAVIOR_FALLBACKS
 
 try:
@@ -129,7 +132,7 @@ class NaoBridge(RobotBridge):
 
     SUPPORTED_TYPES = ("nao", "pepper")
 
-    def __init__(self, id: int, host: str, namespace: str = ""):
+    def __init__(self, id: int, host: str, namespace: str = "", sensors=False, sound_sensitivity=0.5):
         node_name = "nao_bridge_" + str(id)
         super().__init__(node_name, namespace=namespace)
         # NAOqi connection parameters (set from ROS2 launch args)
@@ -139,13 +142,16 @@ class NaoBridge(RobotBridge):
         # tcp or tcps (TLS gateway)
         self.declare_parameter("naoqi_scheme", "tcp")
         self.declare_parameter("naoqi_ssl_cert", "")        # CA cert for tcps
+        self.declare_parameter("sensors", False)
+        self.declare_parameter("sound_sensitivity", 0.5)
         # Connection state
-        self._host = host
-        self._port = 9559
-        self._scheme = "tcp"
-        self._ssl_cert = ""
+        self._host = self.get_parameter("naoqi_host").value
+        self._port = self.get_parameter("naoqi_port").value
+        self._scheme = self.get_parameter("naoqi_scheme").value
+        self._ssl_cert = self.get_parameter("naoqi_ssl_cert").value
         # qi SDK session and service proxies (None when not connected)
         self._qi_session = None
+        self._sensors = None
         self._posture_proxy = None
         self._leds_proxy = None
         self._motion_proxy = None
@@ -161,13 +167,21 @@ class NaoBridge(RobotBridge):
         # Non-blocking acquire: if TTS is already speaking, drop the duplicate.
         self._tts_lock = threading.Lock()
         # Fallback publishers used when qi SDK is unavailable
-        self._speech_pub = self.create_publisher(String, "/speech", 10)
+        self._speech_pub = self.create_publisher(String, "speech", 10)
         self._joint_pub = self.create_publisher(
-            JointAnglesWithSpeed, "/joint_angles", 10)
-        self._cmd_vel_pub = self.create_publisher(Twist, "/cmd_vel", 10)
+            JointAnglesWithSpeed, "joint_angles", 10)
+        self._cmd_vel_pub = self.create_publisher(Twist, "cmd_vel", 10)
         self.create_subscription(
             String, 'nao_reconnect', self._on_reconnect_cmd, 10)
         self.add_on_set_parameters_callback(self._on_param_change)
+
+        if self.get_parameter("sensors").get_parameter_value().bool_value:
+            self._sensors = NaoSensor(
+                self,
+                is_pepper=(self._robot_type == "pepper"),
+                sound_sensitivity=self.get_parameter(
+                    "sound_sensitivity").get_parameter_value().double_value
+            )
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -203,7 +217,17 @@ class NaoBridge(RobotBridge):
 
     def _on_deactivate(self):
         """Clear all proxies so they are not used after deactivation."""
+        if self._sensors is not None:
+            self._sensors.stop()
+        session = self._qi_session
         self._qi_session = None
+        if session is not None:
+            try:
+                if session.isConnected():
+                    session.close()
+            except Exception as exc:
+                self.log_warning(
+                    f"[NaoBridge] error closing qi session : {exc}")
         self._posture_proxy = None
         self._leds_proxy = None
         self._motion_proxy = None
@@ -294,6 +318,8 @@ class NaoBridge(RobotBridge):
             self.get_logger().info(
                 "[NaoBridge] qi session connected — posture, LED, TTS & behaviors available."
             )
+            if self._sensors is not None:
+                self._sensors.start(session)
             if self._keepalive_timer is None:
                 self._keepalive_timer = self.create_timer(
                     60.0, self._keepalive)
@@ -384,10 +410,10 @@ class NaoBridge(RobotBridge):
     # ------------------------------------------------------------------
 
     def do_volume(self, msg: RobotCmd):
-        """Set audio output volume via ALAudioDevice (msg.speed = 0.0–1.0)."""
+        """Set audio output volume via ALAudioDevice (msg.value = 0.0–1.0)."""
         level = max(
-            0, min(100, int((msg.speed if msg.speed > 0 else 0.5) * 100)))
-        self.get_logger().info(f'[NaoBridge] volume → {level}%')
+            0, min(100, int((msg.value if msg.value > 0 else 0.5) * 100)))
+        self.get_logger().info(f'[NaoBridge] VOLUME → {level}%')
         if self._audio_proxy is not None:
             try:
                 self._audio_proxy.setOutputVolume(level)

@@ -1,11 +1,14 @@
 # RobotCmd.msg
 # Unified command message for speak, move, and display actions.
 
-string action          # "speak" | "move" | "display"
+string action          # "speak" | "move" | "display" | "volume"
 
 # --- speak ---
 string text            # text to say (TTS)
 string language        # e.g. "en-US", "fr-FR" (optional, defaults to "en-US")
+
+# --- volume ---
+float32 value		   # 0.0-1.0
 
 # --- move ---
 string motion_name     # predefined motion key, e.g. "wave", "bow", "nod"
