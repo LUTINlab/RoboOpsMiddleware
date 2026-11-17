@@ -1,0 +1,16 @@
+string action
+string text
+string language
+float32 value
+string motion_name
+float32 speed
+string image_path
+string emotion
+int32 duration_ms
+string led_name
+string color
+---
+bool success
+string message
+---
+string status

@@ -21,6 +21,8 @@ from std_msgs.msg import String as _RosString
 from ros2_robot_bridge.base_bridge import RobotBridge
 from ros2_robot_bridge.nao_bridge import NaoBridge
 from ros2_robot_bridge.qt_bridge import QTBridge
+from ros2_robot_bridge.action import ExecuteCommand
+from rclpy.action import ActionClient
 
 try:
     from rclpy.parameter import Parameter, ParameterDescriptor, ParameterType
@@ -168,12 +170,12 @@ _HEAD_MAP = {
 
 
 class RobotSession:
-    def __init__(self, rid: int, bridge: RobotBridge, language: str, cmd_pub):
+    def __init__(self, rid: int, bridge: RobotBridge, language: str, action_client: ActionClient):
         self.rid = rid
         self.bridge = bridge
         self.robot_type = "qtrobot" if isinstance(bridge, QTBridge) else "nao"
         self.language = language
-        self.cmd_publisher = cmd_pub
+        self.action_client = action_client
 
         # Woz related info
         self.child_name = ''
@@ -225,32 +227,32 @@ class RobotSession:
         self.bridge.disconnect()
 
     def exec_cmd(self, action: str, **kwargs):
-        msg = RobotCmd()
+        goal = ExecuteCommand.Goal()
 
         if action == 'speak':
-            msg.action = 'speak'
-            msg.text = kwargs.get('text', '')
-            msg.language = kwargs.get('language', 'fr-FR')
+            goal.action = 'speak'
+            goal.text = kwargs.get('text', '')
+            goal.language = kwargs.get('language', 'fr-FR')
 
         elif action == 'move':
-            msg.action = 'move'
-            msg.motion_name = kwargs.get('motion_name', '')
-            msg.speed = float(kwargs.get('speed', 0.5))
-            msg.duration_ms = int(kwargs.get('duration_ms', 2000))
+            goal.action = 'move'
+            goal.motion_name = kwargs.get('motion_name', '')
+            goal.speed = float(kwargs.get('speed', 0.5))
+            goal.duration_ms = int(kwargs.get('duration_ms', 2000))
 
         elif action == 'display':
-            msg.action = 'display'
-            msg.emotion = kwargs.get('emotion', '')
-            msg.led_name = kwargs.get('led_name', '')
-            msg.color = kwargs.get('color', 'white')
+            goal.action = 'display'
+            goal.emotion = kwargs.get('emotion', '')
+            goal.led_name = kwargs.get('led_name', '')
+            goal.color = kwargs.get('color', 'white')
 
         elif action in ('relax', 'stiffen'):
-            msg.action = action
-            msg.motion_name = kwargs.get('motion_name', 'body')
+            goal.action = action
+            goal.motion_name = kwargs.get('motion_name', 'body')
 
         elif action == 'volume':
-            msg.action = 'volume'
-            msg.value = float(kwargs.get('value', 50)) / 100.0
+            goal.action = 'volume'
+            goal.value = float(kwargs.get('value', 50)) / 100.0
 
         else:
             self.bridge.log_warning(
@@ -258,7 +260,31 @@ class RobotSession:
             )
             return
 
-        self.cmd_publisher.publish(msg)
+        send_future = self.action_client.send_goal_async(goal)
+
+        goal_handle = self._wait_future(send_future, timeout=5.0)
+
+        if not goal_handle.accepted:
+            raise RuntimeError(f"Le robot a rejeté la commande: {goal}")
+
+        result_future = goal_handle.get_result_async()
+        wrapped_res = self._wait_future(result_future, timeout=120.0)
+
+        result = wrapped_res.result
+
+        if not result.success:
+            raise RuntimeError(result.message)
+
+        return result
+
+    def _wait_future(self, future, timeout=None):
+        event = threading.Event()
+        future.add_done_callback(lambda _: event.set())
+
+        if not event.wait(timeout):
+            raise TimeoutError("ROS 2 action timed out.")
+
+        return future.result()
 
     # State machine
 
@@ -537,12 +563,17 @@ class WozNode(Node):
             self._next_rid += 1
         octet = host.split('.')[-1]
         ns = f"{robot_type}_{octet}"
-        publish_topic = f"/{ns}/robot_cmd"
-        publisher = self.create_publisher(RobotCmd, publish_topic, 10)
+        action_ns = f"/{ns}/execute_command"
+        action_client = ActionClient(
+            self,
+            ExecuteCommand,
+            action_ns
+        )
         bridge = QTBridge(
             rid, host, ns, sensors=self._sensors_enabled) if robot_type == "qtrobot" else NaoBridge(rid, host, ns, sensors=self._sensors_enabled, sound_sensitivity=self._sound_sensitivity)
         self._executor.add_node(bridge)
-        session = RobotSession(rid, bridge, self._lang, publisher)
+        session = RobotSession(rid, bridge, self._lang,
+                               action_client=action_client)
         with self._robots_lock:
             self._robots[rid] = session
 
@@ -889,6 +920,7 @@ def main(args=None):
     rclpy.init(args=args)
     executor = MultiThreadedExecutor()
     node = WozNode(executor)
+    executor.add_node(node)
     try:
         executor.spin()
     except KeyboardInterrupt:

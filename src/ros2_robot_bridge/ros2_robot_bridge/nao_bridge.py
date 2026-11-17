@@ -11,7 +11,7 @@ from std_msgs.msg import String
 from geometry_msgs.msg import Twist
 from naoqi_bridge_msgs.msg import JointAnglesWithSpeed
 from ros2_robot_bridge.nao_sensor import NaoSensor
-from ros2_robot_bridge.msg import RobotCmd
+from ros2_robot_bridge.action import ExecuteCommand
 from ros2_robot_bridge.base_bridge import RobotBridge
 from ros2_robot_bridge.nao_behavior_tables import GESTURES, QT_TO_NAO_MOTION, BEHAVIORS, QT_TO_NAO_BEHAVIOR, BEHAVIOR_FALLBACKS
 
@@ -152,12 +152,15 @@ class NaoBridge(RobotBridge):
         # qi SDK session and service proxies (None when not connected)
         self._qi_session = None
         self._sensors = None
+        self._audio_proxy = None
         self._posture_proxy = None
         self._leds_proxy = None
         self._motion_proxy = None
         self._tts_proxy = None
         self._behavior_proxy = None
-        self._gesture_stop = threading.Event()  # set to interrupt a running gesture
+        self._active_behavior_path = None
+        self._behavior_lock = threading.Lock()
+
         # prevents concurrent reconnect threads
         self._reconnect_lock = threading.Lock()
         self._connect_lock = threading.Lock()
@@ -409,31 +412,44 @@ class NaoBridge(RobotBridge):
     # volume
     # ------------------------------------------------------------------
 
-    def do_volume(self, msg: RobotCmd):
+    def do_volume(self, msg: ExecuteCommand.Goal):
         """Set audio output volume via ALAudioDevice (msg.value = 0.0–1.0)."""
-        level = max(
-            0, min(100, int((msg.value if msg.value > 0 else 0.5) * 100)))
+        level = max(0, min(100, int(msg.value * 100)))
         self.get_logger().info(f'[NaoBridge] VOLUME → {level}%')
         if self._audio_proxy is not None:
             try:
                 self._audio_proxy.setOutputVolume(level)
             except Exception as exc:
-                self.get_logger().warn(f'[NaoBridge] volume error: {exc}')
+                self.get_logger().error(
+                    f"[NaoBridge] volume error: {exc}"
+                )
+
+                if self._is_connection_error(exc):
+                    threading.Thread(
+                        target=self._reconnect,
+                        daemon=True,
+                    ).start()
+
+                raise
+        else:
+            self.get_logger().warning(
+                "[NaoBridge][DRY-RUN] volume command (qi not connected)"
+            )
 
     # ------------------------------------------------------------------
     # speak
     # ------------------------------------------------------------------
 
-    def do_speak(self, msg: RobotCmd):
-        """Speak text via ALTextToSpeech (or fallback /speech topic)."""
+    def do_speak(self, msg: ExecuteCommand.Goal):
+        """Speak text via ALTextToSpeech (or fallback /ns/speech topic)."""
         if not msg.text:
             return
+
         naoqi_lang = LANG_MAP.get(msg.language or "fr-FR", "French")
+
         self.get_logger().info(f"[NaoBridge] speak [{naoqi_lang}]: {msg.text}")
         if self._tts_proxy is not None:
-            threading.Thread(
-                target=self._tts_say, args=(naoqi_lang, msg.text), daemon=True
-            ).start()
+            self._tts_say(naoqi_lang, msg.text)
         else:
             out = String()
             out.data = f"\\lang={naoqi_lang}\\ {msg.text}"
@@ -454,6 +470,7 @@ class NaoBridge(RobotBridge):
             self.get_logger().error(f"[NaoBridge] TTS error: {exc}")
             if self._is_connection_error(exc):
                 threading.Thread(target=self._reconnect, daemon=True).start()
+            raise
         finally:
             self._tts_lock.release()
 
@@ -461,7 +478,7 @@ class NaoBridge(RobotBridge):
     # move
     # ------------------------------------------------------------------
 
-    def do_move(self, msg: RobotCmd):
+    def do_move(self, msg: ExecuteCommand.Goal):
         """Dispatch a move command: behavior → gesture → walk → posture → raw joints."""
         name = (msg.motion_name or "").strip()
         if not name:
@@ -470,17 +487,12 @@ class NaoBridge(RobotBridge):
             return
 
         speed = max(0.1, msg.speed)
+        cancel_event = self._get_cancel_event()
 
         # Raw behavior path escape hatch: "behavior:path/to/behavior"
         if name.lower().startswith("behavior:"):
             behavior_path = name[len("behavior:"):]
-            self._gesture_stop.set()
-            self._gesture_stop = threading.Event()
-            threading.Thread(
-                target=self._run_behavior,
-                args=(behavior_path, self._gesture_stop),
-                daemon=True,
-            ).start()
+            self._run_behavior(behavior_path, cancel_event),
             return
 
         # Translate QTrobot behavior names
@@ -490,13 +502,7 @@ class NaoBridge(RobotBridge):
         # Built-in NAOqi animation behaviors
         if name.lower() in BEHAVIORS:
             behavior_path = BEHAVIORS[name.lower()]
-            self._gesture_stop.set()
-            self._gesture_stop = threading.Event()
-            threading.Thread(
-                target=self._run_behavior,
-                args=(behavior_path, self._gesture_stop),
-                daemon=True,
-            ).start()
+            self._run_behavior(behavior_path, cancel_event),
             self.get_logger().info(f"[NaoBridge] behavior → {behavior_path}")
             return
 
@@ -514,63 +520,21 @@ class NaoBridge(RobotBridge):
 
         # Predefined gesture sequences
         if name.lower() in GESTURES:
-            self._gesture_stop.set()   # stop any running gesture first
-            self._gesture_stop = threading.Event()
-            threading.Thread(
-                target=self._execute_gesture,
-                args=(name.lower(), speed, self._gesture_stop),
-                daemon=True,
-            ).start()
+            self._execute_gesture(name.lower(), speed, cancel_event),
             self.get_logger().info(f"[NaoBridge] gesture → {name}")
             return
 
-        # Any other motion stops a running gesture
-        self._gesture_stop.set()
-
         # Walking commands via ALMotion.moveToward (no naoqi_driver2 needed)
         if name.lower() in WALK_CMDS:
-            vx, vy, vth = WALK_CMDS[name.lower()]
-            vx *= speed
-            vy *= speed
-            vth *= speed
-            self.get_logger().info(
-                f"[NaoBridge] walk '{name}' → vx={
-                    vx:.3f} vy={vy:.3f} vth={vth:.3f}"
-            )
-            if self._motion_proxy is not None:
-                def _do_walk():
-                    try:
-                        self._motion_proxy.wakeUp()
-                        self._motion_proxy.setStiffnesses("Body", 1.0)
-                        if name.lower() == "stop":
-                            self._motion_proxy.stopMove()
-                        else:
-                            if self._posture_proxy is not None:
-                                self._posture_proxy.goToPosture("Stand", 0.5)
-                            self._motion_proxy.moveInit()
-                            self._motion_proxy.moveToward(vx, vy, vth)
-                    except Exception as exc:
-                        self.get_logger().error(
-                            f"[NaoBridge] walk error: {exc}")
-                threading.Thread(target=_do_walk, daemon=True).start()
-            else:
-                # Fallback: /cmd_vel for naoqi_driver2
-                twist = Twist()
-                twist.linear.x = vx
-                twist.linear.y = vy
-                twist.angular.z = vth
-                self._cmd_vel_pub.publish(twist)
+            self._do_walk(name.lower(), speed, msg.duration_ms, cancel_event)
             return
 
         # Named postures via ALRobotPosture
         if name.lower() in POSTURE_NAMES:
             naoqi_name = POSTURE_NAMES[name.lower()]
+
             if self._posture_proxy is not None:
-                threading.Thread(
-                    target=self._posture_proxy.goToPosture,
-                    args=(naoqi_name, speed),
-                    daemon=True,
-                ).start()
+                self._posture_proxy.goToPosture(naoqi_name, speed),
                 self.get_logger().info(f"[NaoBridge] posture → {
                     naoqi_name} @ {speed:.2f}")
             else:
@@ -583,102 +547,197 @@ class NaoBridge(RobotBridge):
         # Raw joint control: "Joint:angle,Joint:angle,…" in radians
         # Hands (LHand/RHand) require angleInterpolation; other joints use setAngles
         if ":" in name:
-            try:
-                pairs = [p.strip().split(":") for p in name.split(",")]
-                joint_names = [p[0].strip() for p in pairs]
-                joint_angles = [float(p[1].strip()) for p in pairs]
-                hand_joints = [(j, a) for j, a in zip(joint_names, joint_angles)
-                               if j in ("LHand", "RHand")]
-                body_joints = [(j, a) for j, a in zip(joint_names, joint_angles)
-                               if j not in ("LHand", "RHand")]
-                if self._motion_proxy is not None:
-                    if body_joints:
-                        self._motion_proxy.setAngles(
-                            [j for j, _ in body_joints],
-                            [float(a) for _, a in body_joints],
-                            speed,
-                        )
-                    if hand_joints:
-                        self._motion_proxy.angleInterpolation(
-                            [j for j, _ in hand_joints],
-                            [[float(a)] for _, a in hand_joints],
-                            [[1.0] for _ in hand_joints],
-                            True,
-                        )
-                else:
-                    jmsg = JointAnglesWithSpeed()
-                    jmsg.joint_names = [
-                        j for j, _ in body_joints] or joint_names
-                    jmsg.joint_angles = [
-                        float(a) for _, a in body_joints] or joint_angles
-                    jmsg.speed = speed
-                    jmsg.relative = 0
-                    self._joint_pub.publish(jmsg)
-                self.get_logger().info(f"[NaoBridge] joints: {
-                    name} @ speed={speed:.2f}")
-            except Exception as exc:
-                self.get_logger().error(
-                    f"[NaoBridge] joint parse error: {exc}")
+            self._do_joint_motion(name, speed)
+            return
+
+        if name.lower().startswith("qt/"):
+            self.get_logger().debug(
+                f"[NaoBridge] QT-only animation skipped on NAO: '{name}'"
+            )
         else:
-            if name.lower().startswith("qt/"):
-                self.get_logger().debug(
-                    f"[NaoBridge] QT-only animation skipped on NAO: '{name}'")
+            raise ValueError(f"Unknown motion_name: '{name}'")
+
+    def _do_walk(self, name, speed, duration_ms, cancel_event):
+        """Execute a walking command for a finite duration."""
+
+        vx, vy, vth = WALK_CMDS[name]
+
+        vx *= speed
+        vy *= speed
+        vth *= speed
+
+        if name == "stop":
+            if self._motion_proxy is not None:
+                self._motion_proxy.stopMove()
             else:
-                self.get_logger().warning(
-                    f"[NaoBridge] Unknown motion_name '{name}'. "
-                    "Use a posture keyword (Stand/Sit/…), a gesture name, or 'Joint:angle,…' format."
+                self._cmd_vel_pub.publish(Twist())
+            return
+
+        if duration_ms <= 0:
+            raise ValueError(
+                "Walking commands require a positive duration_ms."
+            )
+
+        duration = duration_ms / 1000.0
+
+        self.get_logger().info(
+            f"[NaoBridge] walk '{name}' → "
+            f"vx={vx:.3f} vy={vy:.3f} vth={vth:.3f} "
+            f"for {duration:.2f}s"
+        )
+
+        if self._motion_proxy is not None:
+            try:
+                self._motion_proxy.wakeUp()
+                self._motion_proxy.setStiffnesses("Body", 1.0)
+
+                if self._posture_proxy is not None:
+                    self._posture_proxy.goToPosture("Stand", 0.5)
+
+                self._motion_proxy.moveInit()
+                self._motion_proxy.moveToward(vx, vy, vth)
+
+                if cancel_event is not None:
+                    cancel_event.wait(duration)
+                else:
+                    time.sleep(duration)
+
+            finally:
+                self._motion_proxy.stopMove()
+
+        else:
+            twist = Twist()
+            twist.linear.x = vx
+            twist.linear.y = vy
+            twist.angular.z = vth
+
+            self._cmd_vel_pub.publish(twist)
+
+            try:
+                if cancel_event is not None:
+                    cancel_event.wait(duration)
+                else:
+                    time.sleep(duration)
+            finally:
+                self._cmd_vel_pub.publish(Twist())
+
+    def _do_joint_motion(self, name, speed):
+        """Execute a raw joint motion synchronously."""
+
+        try:
+            pairs = [
+                p.strip().split(":")
+                for p in name.split(",")
+            ]
+
+            if any(len(p) != 2 for p in pairs):
+                raise ValueError("Invalid joint format.")
+
+            joint_names = [p[0].strip() for p in pairs]
+            joint_angles = [float(p[1].strip()) for p in pairs]
+
+            if not all(joint_names):
+                raise ValueError("Empty joint name.")
+
+            if self._motion_proxy is not None:
+                # Blocking call: waits until the interpolation is complete.
+                self._motion_proxy.angleInterpolationWithSpeed(
+                    joint_names,
+                    joint_angles,
+                    speed,
                 )
 
-    def _run_behavior(self, behavior_path, stop_event):
-        """Run an installed NAOqi behavior; warn if not found on this robot."""
+            else:
+                jmsg = JointAnglesWithSpeed()
+                jmsg.joint_names = joint_names
+                jmsg.joint_angles = joint_angles
+                jmsg.speed = speed
+                jmsg.relative = 0
+                self._joint_pub.publish(jmsg)
+
+            self.get_logger().info(
+                f"[NaoBridge] joints: {name} @ speed={speed:.2f}"
+            )
+
+        except Exception as exc:
+            self.get_logger().error(
+                f"[NaoBridge] joint motion error: {exc}"
+            )
+            raise
+
+    def _run_behavior(self, behavior_path, cancel_event):
+        """Run an installed NAOqi behavior synchronously."""
+
         if self._behavior_proxy is None:
             self.get_logger().warning(
-                f"[NaoBridge][DRY-RUN] behavior '{
-                    behavior_path}' (qi not connected)"
+                f"[NaoBridge][DRY-RUN] behavior '{behavior_path}'"
             )
             return
+
+        if cancel_event is not None and cancel_event.is_set():
+            return
+
+        if not self._behavior_proxy.isBehaviorInstalled(behavior_path):
+            raise RuntimeError(
+                f"Behavior '{behavior_path}' is not installed."
+            )
+
+        with self._behavior_lock:
+            self._active_behavior_path = behavior_path
+
         try:
-            if not self._behavior_proxy.isBehaviorInstalled(behavior_path):
-                self.get_logger().warning(
-                    f"[NaoBridge] Behavior '{
-                        behavior_path}' not found on this robot. "
-                    "Check with: qicli call ALBehaviorManager.getInstalledBehaviors"
-                )
-                return
             self.get_logger().info(
-                f"[NaoBridge] Running behavior: {behavior_path}")
-            self._behavior_proxy.runBehavior(
-                behavior_path)  # blocking until done
+                f"[NaoBridge] Running behavior: {behavior_path}"
+            )
+
+            # Blocking call: returns when the behavior finishes.
+            self._behavior_proxy.runBehavior(behavior_path)
+
         except Exception as exc:
-            if not stop_event.is_set():
-                self.get_logger().error(f"[NaoBridge] behavior error: {exc}")
+            if cancel_event is None or not cancel_event.is_set():
+                self.get_logger().error(
+                    f"[NaoBridge] behavior error: {exc}"
+                )
+                raise
+
         finally:
+            with self._behavior_lock:
+                self._active_behavior_path = None
+
             try:
                 self._behavior_proxy.stopBehavior(behavior_path)
             except Exception:
                 pass
 
-    def _run_steps(self, steps, speed, stop_event):
-        """Execute a sequence of (joints, angles, speed, pause) steps; returns False if interrupted."""
+    def _run_steps(self, steps, speed, cancel_event):
+        """Execute a sequence of motion steps."""
+
         for joint_names, joint_angles, step_speed, pause in steps:
-            if stop_event.is_set():
+            if cancel_event is not None and cancel_event.is_set():
                 return False
-            effective_speed = float(min(speed, 1.0))
+
+            effective_speed = min(speed, 1.0)
+
             if self._motion_proxy is not None:
                 try:
-                    # angleInterpolationWithSpeed moves all joints simultaneously
-                    # and blocks until done — hands included
                     self._motion_proxy.angleInterpolationWithSpeed(
                         list(joint_names),
                         [float(a) for a in joint_angles],
                         effective_speed,
                     )
                 except Exception as exc:
-                    self.get_logger().error(f"[NaoBridge] motion error: {exc}")
+                    self.get_logger().error(
+                        f"[NaoBridge] motion error: {exc}"
+                    )
+
                     if self._is_connection_error(exc):
                         threading.Thread(
-                            target=self._reconnect, daemon=True).start()
-                    return False
+                            target=self._reconnect,
+                            daemon=True,
+                        ).start()
+
+                    raise
+
             else:
                 jmsg = JointAnglesWithSpeed()
                 jmsg.joint_names = joint_names
@@ -686,8 +745,14 @@ class NaoBridge(RobotBridge):
                 jmsg.speed = effective_speed
                 jmsg.relative = 0
                 self._joint_pub.publish(jmsg)
+
             if pause > 0:
-                time.sleep(pause / speed)
+                if cancel_event is not None:
+                    if cancel_event.wait(pause / speed):
+                        return False
+                else:
+                    time.sleep(pause / speed)
+
         return True
 
     @staticmethod
@@ -702,37 +767,48 @@ class NaoBridge(RobotBridge):
             joints.update(joint_names)
         return list(joints)
 
-    def _execute_gesture(self, name, speed, stop_event):
-        """Run a named gesture from GESTURES; handles both one-shot and looping types."""
+    def _execute_gesture(self, name, speed, cancel_event):
+        """Run a predefined gesture synchronously."""
+
         if self._motion_proxy is not None:
-            try:
-                self._motion_proxy.wakeUp()
-            except Exception:
-                pass
-            try:
-                # Only stiffen the joints this gesture uses — relaxed parts stay relaxed
-                used_joints = self._gesture_joints(GESTURES[name])
-                self._motion_proxy.setStiffnesses(
-                    used_joints, [1.0] * len(used_joints))
-            except Exception as exc:
-                self.get_logger().warning(
-                    f"[NaoBridge] setStiffnesses failed: {exc}")
+            self._motion_proxy.wakeUp()
+
+            used_joints = self._gesture_joints(GESTURES[name])
+
+            self._motion_proxy.setStiffnesses(
+                used_joints,
+                [1.0] * len(used_joints),
+            )
+
         gesture = GESTURES[name]
+
         if isinstance(gesture, list):
-            self._run_steps(gesture, speed, stop_event)
+            self._run_steps(gesture, speed, cancel_event)
+
         else:
-            if not self._run_steps(gesture["init"], speed, stop_event):
+            if not self._run_steps(
+                gesture["init"], speed, cancel_event
+            ):
                 return
-            while not stop_event.is_set():
-                if not self._run_steps(gesture["loop"], speed, stop_event):
+
+            while cancel_event is None or not cancel_event.is_set():
+                if not self._run_steps(
+                    gesture["loop"], speed, cancel_event
+                ):
                     break
-            self._run_steps(gesture["cleanup"], speed, threading.Event())
+
+            # Cleanup is attempted even after cancellation.
+            self._run_steps(
+                gesture["cleanup"],
+                speed,
+                threading.Event(),
+            )
 
     # ------------------------------------------------------------------
     # display
     # ------------------------------------------------------------------
 
-    def do_display(self, msg: RobotCmd):
+    def do_display(self, msg: ExecuteCommand.Goal):
         """Set LED colors: by led_name+color, or by emotion name."""
         duration = max(0.5, msg.duration_ms /
                        1000.0) if msg.duration_ms > 0 else 3.0
@@ -763,11 +839,8 @@ class NaoBridge(RobotBridge):
                 f"#{r:02X}{g:02X}{b:02X} for {duration:.1f}s"
             )
             if self._leds_proxy is not None:
-                threading.Thread(
-                    target=self._leds_proxy.fadeRGB,
-                    args=(naoqi_group, color_int, duration),
-                    daemon=True,
-                ).start()
+                self._leds_proxy.fadeRGB(
+                    naoqi_group, color_int, duration),
             else:
                 self.get_logger().warning(
                     "[NaoBridge][DRY-RUN] led (qi not connected)")
@@ -780,22 +853,14 @@ class NaoBridge(RobotBridge):
         g = int(rgb_f[1] * 255) & 0xFF
         b = int(rgb_f[2] * 255) & 0xFF
         color_int = (r << 16) | (g << 8) | b
+        emotion_groups = (
+            ("FaceLeds", "ShoulderLeds") if self._robot_type == "pepper"
+            else ("FaceLeds", "ChestLeds")
+        )
         if self._leds_proxy is not None:
-            emotion_groups = (
-                ("FaceLeds", "ShoulderLeds") if self._robot_type == "pepper"
-                else ("FaceLeds", "ChestLeds")
-            )
 
-            def _fade_group(g):
-                try:
-                    self._leds_proxy.fadeRGB(g, color_int, duration)
-                except Exception as exc:
-                    self.get_logger().warning(
-                        f"[NaoBridge] LED group '{g}' not available: {exc}"
-                    )
             for group in emotion_groups:
-                threading.Thread(target=_fade_group, args=(
-                    group,), daemon=True).start()
+                self._leds_proxy.fadeRGB(group, color_int, duration)
             self.get_logger().info(
                 f"[NaoBridge] display '{emotion}' → "
                 f"{'+'.join(emotion_groups)
@@ -838,7 +903,7 @@ class NaoBridge(RobotBridge):
                               "RShoulderPitch", "RShoulderRoll", "RElbowYaw", "RElbowRoll", "RWristYaw"],
     }
 
-    def do_stiffness(self, msg: RobotCmd, stiff: bool):
+    def do_stiffness(self, msg: ExecuteCommand.Goal, stiff: bool):
         """Set joint stiffness to 0 (relax) or 1 (stiffen) for the specified body part."""
         part_key = (msg.motion_name or "body").strip().lower()
         naoqi_part = self._STIFFNESS_PARTS.get(part_key, part_key)
@@ -847,11 +912,7 @@ class NaoBridge(RobotBridge):
         self.get_logger().info(f"[NaoBridge] {label} → {
             naoqi_part} (stiffness={value})")
         if self._motion_proxy is not None:
-            threading.Thread(
-                target=self._apply_stiffness,
-                args=(naoqi_part, value, label),
-                daemon=True,
-            ).start()
+            self._apply_stiffness(naoqi_part, value, label),
         else:
             self.get_logger().warning(
                 f"[NaoBridge][DRY-RUN] {label} '{
@@ -867,11 +928,72 @@ class NaoBridge(RobotBridge):
                 self._motion_proxy.rest()
             else:
                 self._motion_proxy.setStiffnesses(naoqi_part, value)
+
             self.get_logger().info(f"[NaoBridge] {label} '{naoqi_part}' done.")
+
         except Exception as exc:
             self.get_logger().error(f"[NaoBridge] stiffness error: {exc}")
             if self._is_connection_error(exc):
                 threading.Thread(target=self._reconnect, daemon=True).start()
+
+            raise
+
+    def interrupt(self):
+        """Interrupt the currently running NAOqi operation."""
+
+        self.get_logger().warning(
+            "[NaoBridge] Interrupting current operation..."
+        )
+
+        # Stop speech
+        if self._tts_proxy is not None:
+            try:
+                self._tts_proxy.stopAll()
+            except Exception as exc:
+                self.get_logger().warning(
+                    f"[NaoBridge] TTS interruption failed: {exc}"
+                )
+
+        # Stop locomotion and body motion
+        if self._motion_proxy is not None:
+            try:
+                self._motion_proxy.stopMove()
+            except Exception as exc:
+                self.get_logger().warning(
+                    f"[NaoBridge] stopMove failed: {exc}"
+                )
+
+            try:
+                self._motion_proxy.killTasksUsingResources(["Body"])
+            except Exception as exc:
+                self.get_logger().warning(
+                    f"[NaoBridge] Body task interruption failed: {exc}"
+                )
+
+        # Stop running behavior
+        with self._behavior_lock:
+            behavior_path = self._active_behavior_path
+
+        if behavior_path and self._behavior_proxy is not None:
+            try:
+                self._behavior_proxy.stopBehavior(behavior_path)
+            except Exception as exc:
+                self.get_logger().warning(
+                    f"[NaoBridge] Behavior interruption failed: {exc}"
+                )
+
+        # Stop LED animations
+        if self._leds_proxy is not None:
+            try:
+                self._leds_proxy.stop("AllLeds")
+            except Exception as exc:
+                self.get_logger().warning(
+                    f"[NaoBridge] LED interruption failed: {exc}"
+                )
+
+        self.get_logger().info(
+            "[NaoBridge] Interrupt request processed."
+        )
 
     def log_warning(self, msg: str):
         self.get_logger().warning(msg)
@@ -881,6 +1003,10 @@ class NaoBridge(RobotBridge):
 
     def log_info(self, msg: str):
         self.get_logger().info(msg)
+
+    def _get_cancel_event(self):
+        with self._state_lock:
+            return self._cancel_event
 
 
 def main(args=None):

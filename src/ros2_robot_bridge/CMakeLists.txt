@@ -6,11 +6,13 @@ find_package(ament_cmake_python REQUIRED)
 find_package(rclpy REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
+find_package(action_msgs REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/RobotCmd.msg"
   "msg/RobotConfig.msg"
-  DEPENDENCIES std_msgs
+  "action/ExecuteCommand.action"
+  DEPENDENCIES std_msgs action_msgs
 )
 
 install(PROGRAMS
@@ -35,6 +37,7 @@ install(FILES
   ros2_robot_bridge/base_bridge.py
   ros2_robot_bridge/base_sensor.py
   ros2_robot_bridge/woz_states.py
+  ros2_robot_bridge/woz_node.py
   ros2_robot_bridge/nao_behavior_tables.py
   ros2_robot_bridge/qt_motion_tables.py
   ros2_robot_bridge/robot_discovery.py

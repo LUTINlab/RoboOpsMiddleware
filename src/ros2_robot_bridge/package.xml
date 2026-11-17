@@ -18,6 +18,7 @@
   <depend>rclpy</depend>
   <depend>std_msgs</depend>
   <depend>sensor_msgs</depend>
+  <depend>action_msgs</depend>
   <depend>rosidl_default_runtime</depend>
   <exec_depend>naoqi_bridge_msgs</exec_depend>
 
