@@ -6,7 +6,7 @@ import time
 import rclpy
 from ros2_robot_bridge.qt_sensor import QTSensor
 from ros2_robot_bridge.base_bridge import RobotBridge
-from ros2_robot_bridge.msg import RobotCmd, RobotConfig
+from ros2_robot_bridge.action import ExecuteCommand
 from ros2_robot_bridge.qt_motion_tables import (QT_TOPICS, QT_JOINT_TOPICS,
                                                 QT_JOINT_ORDER, QT_MOTION_MAP,
                                                 QT_CUSTOM_GESTURES,
@@ -273,7 +273,7 @@ class QTBridge(RobotBridge):
     # speak
     # ------------------------------------------------------------------
 
-    def do_speak(self, msg: RobotCmd):
+    def do_speak(self, msg: ExecuteCommand):
         """Publish speech text to /qt_robot/speech/say via rosbridge."""
         if not msg.text:
             return
@@ -326,9 +326,12 @@ class QTBridge(RobotBridge):
                 )
                 self._pub_joint_trajectory(topic_key, joints, angles)
 
-    def _do_custom_gesture(self, steps: list):
+    def _do_custom_gesture(self, steps: list, cancel_event=None):
         """Execute a QT_CUSTOM_GESTURES sequence: send joint positions step by step."""
         for joints, hold in steps:
+            if cancel_event is not None and cancel_event.is_set():
+                return
+
             head_j, head_a = [], []
             left_j, left_a = [], []
             right_j, right_a = [], []
@@ -347,12 +350,21 @@ class QTBridge(RobotBridge):
                                 ("right", right_j, right_a)]:
                 if jl:
                     self._pub_joint_trajectory(key, jl, al)
-            time.sleep(hold)
+            if cancel_event is not None:
+                if cancel_event.wait(hold):
+                    return
+            else:
+                time.sleep(hold)
 
-    def do_move(self, msg: RobotCmd):
+    def do_move(self, msg: ExecuteCommand.Goal):
         """Resolve the gesture name and call /qt_robot/gesture/play via rosbridge."""
         raw = (msg.motion_name or "").strip()
         if not raw:
+            return
+
+        cancel_event = self._get_cancel_event()
+
+        if cancel_event is not None and cancel_event.is_set():
             return
 
         # Direct joint control: "Joint:angle,Joint:angle,..."
@@ -364,8 +376,7 @@ class QTBridge(RobotBridge):
         if raw.lower() in QT_CUSTOM_GESTURES:
             steps = QT_CUSTOM_GESTURES[raw.lower()]
             self.get_logger().info(f"[QtBridge] move (custom gesture): {raw}")
-            threading.Thread(target=self._do_custom_gesture,
-                             args=(steps,), daemon=True).start()
+            self._do_custom_gesture(steps, cancel_event)
             return
 
         # Translate universal/NAO names to QTrobot names via QT_MOTION_MAP
@@ -382,8 +393,7 @@ class QTBridge(RobotBridge):
                 steps = QT_CUSTOM_GESTURES[qt_name]
                 self.get_logger().info(
                     f"[QtBridge] move (custom gesture via map): {qt_name}")
-                threading.Thread(target=self._do_custom_gesture,
-                                 args=(steps,), daemon=True).start()
+                self._do_custom_gesture(steps, cancel_event)
                 return
             # "@" prefix = absolute path (custom package); strip "@", no "QT/" prepend
             name = qt_name[1:] if qt_name.startswith("@") else f"QT/{qt_name}"
@@ -395,27 +405,31 @@ class QTBridge(RobotBridge):
 
         self.get_logger().info(f"[QtBridge] move (gesture service): {name}")
 
+        if cancel_event is not None and cancel_event.is_set():
+            return
+
         def _on_result(result):
             self.get_logger().info(f"[QtBridge] gesture result: {result}")
 
         def _on_error(err):
             self.get_logger().warning(f"[QtBridge] gesture error: {err}")
 
+        svc = roslibpy.Service(
+            self._client, "/qt_robot/gesture/play", "qt_gesture_controller/gesture_play"
+        )
         try:
-            svc = roslibpy.Service(
-                self._client, "/qt_robot/gesture/play", "qt_gesture_controller/gesture_play"
-            )
             svc.call(roslibpy.ServiceRequest(
                 {"name": name}), _on_result, _on_error)
         except Exception as exc:
             self.get_logger().error(
                 f"[QtBridge] gesture service call failed: {exc}")
+            raise
 
     # ------------------------------------------------------------------
     # display
     # ------------------------------------------------------------------
 
-    def do_display(self, msg: RobotCmd):
+    def do_display(self, msg: ExecuteCommand):
         """Show emotion, image, or log-and-skip LED requests."""
         if msg.led_name:
             self.get_logger().info(

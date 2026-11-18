@@ -17,8 +17,14 @@ import time
 import rclpy
 from rclpy.node import Node
 from rclpy.executors import MultiThreadedExecutor
+from rclpy.callback_groups import ReentrantCallbackGroup
+from action_msgs.msg import GoalStatus
 from std_msgs.msg import String as _RosString
-from ros2_robot_bridge.base_bridge import RobotBridge
+from functools import partial
+from ros2_robot_bridge.base_bridge import (
+    RobotBridge, ACTION_CHANNELS,
+    PARALLEL, PREEMPT, EXCLUSIVE,
+)
 from ros2_robot_bridge.nao_bridge import NaoBridge
 from ros2_robot_bridge.qt_bridge import QTBridge
 from ros2_robot_bridge.action import ExecuteCommand
@@ -89,6 +95,15 @@ try:
 except Exception:
     _TEMPLATE_DIR = None
     _STATIC_DIR = None
+
+# Mode d'exécution des commandes manuelles (boutons WOZ, joystick, états).
+#   PARALLEL : tout se lance en même temps (comportement de l'ancien topic) ;
+#              rejeté tant qu'un programme (EXCLUSIVE) tient le canal concerné
+#   PREEMPT  : la dernière commande remplace celle en cours sur le même canal,
+#              y compris le bloc en cours d'un programme
+# (la politique s'applique par canal : speech, motion, display)
+# Les programmes à blocs utilisent toujours EXCLUSIVE + attente du résultat.
+DEFAULT_MODE = PARALLEL
 
 # ── Per-robot session constants ──────────────────────────────────────────────────
 
@@ -185,6 +200,10 @@ class RobotSession:
         self._sm_lock = threading.Lock()
         self._prog_stop = threading.Event()
         self._prog_stop.set()  # not running initially
+        self._prog_thread = None
+        # goals bloquants (wait=True) en cours : ressource -> ClientGoalHandle, pour pouvoir les annuler
+        self._cur_lock = threading.Lock()
+        self._current = {}
         self.connected = False
         self.connecting = True
         self.error = ''
@@ -226,56 +245,129 @@ class RobotSession:
         self.stop_program()
         self.bridge.disconnect()
 
-    def exec_cmd(self, action: str, **kwargs):
+    # ── Envoi de commandes ────────────────────────────────────────────────
+
+    @staticmethod
+    def _build_goal(action: str, kwargs: dict):
         goal = ExecuteCommand.Goal()
+        goal.action = action
 
         if action == 'speak':
-            goal.action = 'speak'
             goal.text = kwargs.get('text', '')
             goal.language = kwargs.get('language', 'fr-FR')
 
         elif action == 'move':
-            goal.action = 'move'
             goal.motion_name = kwargs.get('motion_name', '')
             goal.speed = float(kwargs.get('speed', 0.5))
-            goal.duration_ms = int(kwargs.get('duration_ms', 2000))
+            goal.duration_ms = int(kwargs.get('duration_ms', 0))
 
         elif action == 'display':
-            goal.action = 'display'
             goal.emotion = kwargs.get('emotion', '')
             goal.led_name = kwargs.get('led_name', '')
             goal.color = kwargs.get('color', 'white')
+            goal.duration_ms = int(kwargs.get('duration_ms', 0))
 
         elif action in ('relax', 'stiffen'):
-            goal.action = action
             goal.motion_name = kwargs.get('motion_name', 'body')
 
         elif action == 'volume':
-            goal.action = 'volume'
             goal.value = float(kwargs.get('value', 50)) / 100.0
 
         else:
-            self.bridge.log_warning(
-                f'[WOZ] Unknown command: {action}'
-            )
-            return
+            return None
+        return goal
 
-        send_future = self.action_client.send_goal_async(goal)
+    def exec_cmd(self, action: str, *, mode: int = DEFAULT_MODE,
+                 wait: bool = False, stop: 'threading.Event | None' = None,
+                 timeout: float = 120.0, **kwargs):
+        """Envoie une commande au canal du robot qui la gère.
 
-        goal_handle = self._wait_future(send_future, timeout=5.0)
+        mode : PARALLEL / PREEMPT / EXCLUSIVE (politique côté bridge).
+        wait : True  → bloque jusqu'au résultat et lève si rejeté / échoué / annulé.
+               False → fire-and-forget ; rejets et échecs sont seulement loggés.
+        stop : Event optionnel ; s'il est posé pendant l'attente, le goal est annulé.
+        """
+        goal = self._build_goal(action, kwargs)
+        if goal is None:
+            self.bridge.log_warning(f'[WOZ] Unknown command: {action}')
+            return None
+        goal.execution_mode = mode
 
-        if not goal_handle.accepted:
-            raise RuntimeError(f"Le robot a rejeté la commande: {goal}")
+        # ressource visée (speech / motion / display)
+        channel = ACTION_CHANNELS[action]
+        client = self.action_client
+        if not client.server_is_ready():
+            msg = f"[WOZ] Robot {self.rid}: serveur d'action indisponible"
+            if wait:
+                raise RuntimeError(msg)
+            self.bridge.log_warning(msg)
+            return None
 
-        result_future = goal_handle.get_result_async()
-        wrapped_res = self._wait_future(result_future, timeout=120.0)
+        send_future = client.send_goal_async(goal)
 
-        result = wrapped_res.result
+        # ── fire-and-forget ──────────────────────────────────────────────
+        if not wait:
+            send_future.add_done_callback(
+                partial(self._on_goal_response, action, channel))
+            return None
 
+        # ── bloquant ─────────────────────────────────────────────────────
+        handle = self._wait_future(send_future, timeout=5.0)
+        if not handle.accepted:
+            raise RuntimeError(
+                f"Commande '{action}' rejetée (canal '{channel}' occupé ou bridge inactif)")
+
+        with self._cur_lock:
+            self._current[channel] = handle
+        try:
+            if stop is not None and stop.is_set():
+                handle.cancel_goal_async()
+            wrapped = self._wait_future(
+                handle.get_result_async(), timeout=timeout)
+        except TimeoutError:
+            handle.cancel_goal_async()      # ne laisse pas le robot occupé
+            raise
+        finally:
+            with self._cur_lock:
+                if self._current.get(channel) is handle:
+                    del self._current[channel]
+
+        result = wrapped.result
         if not result.success:
             raise RuntimeError(result.message)
-
         return result
+
+    def _on_goal_response(self, action, channel, future):
+        """Callback executor : goal fire-and-forget accepté ou rejeté."""
+        try:
+            handle = future.result()
+        except Exception as exc:
+            self.bridge.log_warning(f"[WOZ] Robot {self.rid} '{
+                                    action}': envoi échoué: {exc}")
+            return
+        if not handle.accepted:
+            self.bridge.log_warning(
+                f"[WOZ] Robot {self.rid} '{action}' rejetée (canal '{channel}' occupé ou inactif)")
+            return
+        handle.get_result_async().add_done_callback(
+            partial(self._on_goal_result, action))
+
+    def _on_goal_result(self, action, future):
+        try:
+            wrapped = future.result()
+        except Exception as exc:
+            self.bridge.log_warning(f"[WOZ] Robot {self.rid} '{
+                                    action}': résultat perdu: {exc}")
+            return
+        res = wrapped.result
+        if res.success:
+            return
+        if wrapped.status == GoalStatus.STATUS_CANCELED or 'préempt' in res.message:
+            self.bridge.log_info(f"[WOZ] Robot {self.rid} '{
+                                 action}' interrompue: {res.message}")
+        else:
+            self.bridge.log_warning(f"[WOZ] Robot {self.rid} '{
+                                    action}' échouée: {res.message}")
 
     def _wait_future(self, future, timeout=None):
         event = threading.Event()
@@ -285,6 +377,21 @@ class RobotSession:
             raise TimeoutError("ROS 2 action timed out.")
 
         return future.result()
+
+    def _cancel_blocking_goals(self):
+        with self._cur_lock:
+            handles = list(self._current.values())
+        for h in handles:
+            try:
+                h.cancel_goal_async()
+            except Exception:
+                pass
+
+    def destroy_client(self):
+        try:
+            self.action_client.destroy()
+        except Exception:
+            pass
 
     # State machine
 
@@ -308,7 +415,11 @@ class RobotSession:
         self.bridge.log_info(f'[WOZ] Session {self.rid} → {state_name}')
 
         if behavior:
-            self._execute_behavior(behavior)
+            try:
+                self._execute_behavior(behavior)
+            except Exception as exc:
+                self.bridge.log_warning(
+                    f'[WOZ] Session {self.rid} état {state_name}: {exc}')
 
         for trig in triggers:
             if trig[0] == 'time':
@@ -322,6 +433,8 @@ class RobotSession:
                 break
 
     def _execute_behavior(self, beh: dict):
+        """Lance parole / émotion / mouvement SANS attendre : ils partent en même
+        temps sur leurs canaux respectifs (speech / display / motion)."""
         has_joints = 'h' in beh or 'la' in beh or 'ra' in beh
 
         txt = beh.get('s', '')
@@ -343,46 +456,50 @@ class RobotSession:
             spd = beh.get('spd', 0.0)
             self.exec_cmd(action='move', motion_name=gesture, speed=spd)
 
+        # Tête + bras en UN SEUL goal : sur un même canal, un 2e goal PREEMPT
+        # annulerait le 1er.
+        joints = []
         if 'h' in beh:
             yaw, pitch = beh['h']
-            self.exec_cmd(
-                action='move',
-                motion_name=f'HeadYaw:{math.radians(yaw):.4f},HeadPitch:{
-                    math.radians(pitch):.4f}',
-            )
+            joints += [f'HeadYaw:{math.radians(yaw):.4f}',
+                       f'HeadPitch:{math.radians(pitch):.4f}']
         if 'la' in beh:
             p, r, e = beh['la']
-            self.exec_cmd(
-                action='move',
-                motion_name=(f'LShoulderPitch:{math.radians(p):.4f},'
-                             f'LShoulderRoll:{math.radians(r):.4f},'
-                             f'LElbowRoll:{math.radians(e):.4f}'),
-            )
+            joints += [f'LShoulderPitch:{math.radians(p):.4f}',
+                       f'LShoulderRoll:{math.radians(r):.4f}',
+                       f'LElbowRoll:{math.radians(e):.4f}']
         if 'ra' in beh:
             p, r, e = beh['ra']
-            self.exec_cmd(
-                action='move',
-                motion_name=(f'RShoulderPitch:{math.radians(p):.4f},'
-                             f'RShoulderRoll:{math.radians(r):.4f},'
-                             f'RElbowRoll:{math.radians(e):.4f}'),
-            )
+            joints += [f'RShoulderPitch:{math.radians(p):.4f}',
+                       f'RShoulderRoll:{math.radians(r):.4f}',
+                       f'RElbowRoll:{math.radians(e):.4f}']
+        if joints:
+            self.exec_cmd(action='move', motion_name=','.join(joints))
 
     # Block program execution
 
     def run_program(self, program: list):
-        self._prog_stop.set()
-        self._prog_stop = threading.Event()
-        stop = self._prog_stop
+        # annule le programme précédent (et son goal EXCLUSIVE)
+        self.stop_program()
+        previous = self._prog_thread
+        stop = threading.Event()
+        self._prog_stop = stop
 
         def _run():
             try:
+                # Le goal EXCLUSIVE du programme précédent doit être libéré
+                if previous is not None and previous.is_alive():
+                    previous.join(timeout=5.0)
                 self._exec_blocks(program, stop)
             finally:
                 stop.set()  # signal done only from top level
-        threading.Thread(target=_run, daemon=True).start()
+
+        self._prog_thread = threading.Thread(target=_run, daemon=True)
+        self._prog_thread.start()
 
     def stop_program(self):
         self._prog_stop.set()
+        self._cancel_blocking_goals()     # interrompt réellement le robot
 
     @property
     def program_running(self) -> bool:
@@ -390,6 +507,10 @@ class RobotSession:
 
     def _exec_blocks(self, blocks: list, stop: threading.Event):
         import random
+
+        def cmd(**kw):
+            # Programme : chaque appel est EXCLUSIVE et bloquant → ordre garanti
+            self.exec_cmd(mode=EXCLUSIVE, wait=True, stop=stop, **kw)
 
         for block in blocks:
             if stop.is_set():
@@ -400,31 +521,24 @@ class RobotSession:
 
             try:
                 if block_type == 'move':
-                    self.exec_cmd(
-                        action='move',
+                    cmd(action='move',
                         motion_name=params.get('motion', ''),
                         speed=float(params.get('speed', 0.5)),
-                    )
+                        duration_ms=int(params.get('duration_ms', 0)))
 
                 elif block_type == 'speak':
-                    self.exec_cmd(
-                        action='speak',
+                    cmd(action='speak',
                         text=params.get('text', ''),
-                        language=self.language,
-                    )
+                        language=self.language)
 
                 elif block_type == 'led':
-                    self.exec_cmd(
-                        action='display',
+                    cmd(action='display',
                         led_name=params.get('led_name', 'eyes'),
-                        color=params.get('color', '#ffffff'),
-                    )
+                        color=params.get('color', '#ffffff'))
 
                 elif block_type == 'emotion':
-                    self.exec_cmd(
-                        action='display',
-                        emotion=params.get('emotion', 'happy'),
-                    )
+                    cmd(action='display',
+                        emotion=params.get('emotion', 'happy'))
 
                 elif block_type == 'wait':
                     stop.wait(timeout=max(
@@ -453,6 +567,8 @@ class RobotSession:
                     self._exec_blocks(branch, stop)
 
             except Exception as exc:
+                if stop.is_set():          # annulation voulue, pas une erreur
+                    return
                 self.bridge.log_warning(
                     f'[WOZ] Robot {self.rid} program block error '
                     f'({block_type}): {exc}'
@@ -495,6 +611,7 @@ class WozNode(Node):
         self._robots = {}
         self._next_rid = 0
         self._executor = executor
+        self._cb_group = ReentrantCallbackGroup()
 
         self._sensors_enabled = self.get_parameter('sensors').value
         self._sound_sensitivity = self.get_parameter(
@@ -563,12 +680,9 @@ class WozNode(Node):
             self._next_rid += 1
         octet = host.split('.')[-1]
         ns = f"{robot_type}_{octet}"
-        action_ns = f"/{ns}/execute_command"
         action_client = ActionClient(
-            self,
-            ExecuteCommand,
-            action_ns
-        )
+            self, ExecuteCommand, f"/{ns}/execute_command",
+            callback_group=self._cb_group)
         bridge = QTBridge(
             rid, host, ns, sensors=self._sensors_enabled) if robot_type == "qtrobot" else NaoBridge(rid, host, ns, sensors=self._sensors_enabled, sound_sensitivity=self._sound_sensitivity)
         self._executor.add_node(bridge)
@@ -588,9 +702,9 @@ class WozNode(Node):
             session = self._robots.pop(rid, None)
         if session:
             session.disconnect()
+            session.destroy_client()
             self._executor.remove_node(session.bridge)
             session.bridge.destroy_node()
-            self.destroy_publisher(session.cmd_publisher)
 
     def get_robot(self, rid: int) -> 'RobotSession | None':
         return self._robots.get(rid)
@@ -836,6 +950,8 @@ def _register_routes(app: 'Flask', node: WozNode):
             return jsonify({})
 
         if button in _WALK_MAP:
+            if button == 'stop' and session.program_running:
+                session.stop_program()
             walk_spd = max(
                 0.0, min(1.0, float(payload.get('walk_speed', 1.0))))
             session.exec_cmd(
@@ -918,7 +1034,7 @@ def _register_routes(app: 'Flask', node: WozNode):
 
 def main(args=None):
     rclpy.init(args=args)
-    executor = MultiThreadedExecutor()
+    executor = MultiThreadedExecutor(num_threads=16)
     node = WozNode(executor)
     executor.add_node(node)
     try:

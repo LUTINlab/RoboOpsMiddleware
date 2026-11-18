@@ -2,7 +2,7 @@
 
 var VOICE_COMMANDS = [
 	// Postures
-	{ words: ['debout', 'lève-toi', 'leve toi', 'mets-toi debout', 'stand'], motion: 'stand' },
+	{ words: ['debout', 'lève-toi', 'leve toi', 'mets-toi debout', 'stand', 'debout les damnés de la terre'], motion: 'stand' },
 	{ words: ['assis', 'assieds-toi', 'sit', 'pose-toi'], motion: 'sit' },
 	{ words: ['accroupi', 'baisse-toi', 'crouch'], motion: 'crouch' },
 	// Gestes

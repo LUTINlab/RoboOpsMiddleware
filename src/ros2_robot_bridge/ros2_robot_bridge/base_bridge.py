@@ -1,49 +1,73 @@
 #!/usr/bin/env python3
 # Abstract base class for all robot bridges.
-# Handles the ROS2 plumbing common to every adapter: robot_config subscription,
-# command dispatch, and the connect/disconnect lifecycle.
-# To add a new robot adapter, see robot_bridge_template.py.
+
 import threading
-import time
-import rclpy
+
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, DurabilityPolicy, ReliabilityPolicy
-from ros2_robot_bridge.msg import RobotCmd, RobotConfig
 from rclpy.action import ActionServer, GoalResponse, CancelResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
+
+from ros2_robot_bridge.msg import RobotCmd, RobotConfig
 from ros2_robot_bridge.action import ExecuteCommand
 
 
+# Values stored in ExecuteCommand.action.
+PARALLEL = ExecuteCommand.Goal.MODE_PARALLEL
+PREEMPT = ExecuteCommand.Goal.MODE_PREEMPT
+EXCLUSIVE = ExecuteCommand.Goal.MODE_EXCLUSIVE
+
+CHANNEL_ACTIONS = {
+    "speech": {"speak", "volume"},
+    "motion": {"move", "relax", "stiffen"},
+    "display": {"display"},
+}
+
+ACTION_CHANNELS = {
+    action: channel
+    for channel, actions in CHANNEL_ACTIONS.items()
+    for action in actions
+}
+
+
 class RobotBridge(Node):
-    """Base class for all robot bridges.
+    """Base class for robot adapters.
 
-    Each adapter subclass must:
-      1. Declare SUPPORTED_TYPES = ("robot_type", ...)
-      2. Implement connect(), do_speak(), do_move(), do_display()
-      3. Optionally override disconnect(), do_stiffness(),
-         _on_activate(), _on_deactivate()
+    Each adapter must implement connect(), do_speak(), do_move() and
+    do_display(). It may override do_stiffness(), do_volume(), disconnect(),
+    _on_activate(), _on_deactivate() and interrupt(channel).
 
-    The base class handles:
-      - Subscribing to robot_config and robot_cmd_validated
-      - Activating / deactivating on config changes
-      - Dispatching commands to the right do_* method
-      - Calling disconnect() before node teardown
+    Each channel has independent Goal tracking and execution-mode arbitration.
     """
 
-    # Subclass must override — e.g. ("nao", "pepper") or ("qtrobot",)
     SUPPORTED_TYPES: tuple[str, ...] = ()
 
     def __init__(self, node_name: str, namespace: str = "", rob_version: str = ""):
         super().__init__(node_name, namespace=namespace)
+
         self._active = True
         self._robot_type = self.SUPPORTED_TYPES[0] if self.SUPPORTED_TYPES else ""
         self._robot_version = rob_version
-        self._state_lock = threading.Lock()
 
-        self._goal_busy = False
-        self._cancel_event: threading.Event | None = None
-        self._exec_server = ActionServer(
-            self, ExecuteCommand, 'execute_command',
+        self._state_lock = threading.RLock()
+        self._goal_context = threading.local()
+
+        # Per-channel state. A Goal is registered when its execute callback
+        # starts; its UUID is used to associate cancellation with that Goal.
+        self._channels = {
+            channel: {
+                "lock": threading.RLock(),
+                "goals": {},
+                "exclusive_goal": None,
+                "exclusive_pending": False,
+            }
+            for channel in CHANNEL_ACTIONS
+        }
+
+        self._action_server = ActionServer(
+            self,
+            ExecuteCommand,
+            "execute_command",
             execute_callback=self._execute,
             goal_callback=self._on_goal,
             cancel_callback=self._on_cancel,
@@ -55,40 +79,30 @@ class RobotBridge(Node):
             durability=DurabilityPolicy.TRANSIENT_LOCAL,
             reliability=ReliabilityPolicy.RELIABLE,
         )
-        volatile_qos = QoSProfile(
-            depth=10,
-            durability=DurabilityPolicy.VOLATILE,
-            reliability=ReliabilityPolicy.RELIABLE,
-        )
+
         self.create_subscription(
-            RobotConfig, "robot_config", self._on_config, latched_qos)
-        # self.create_subscription(
-        #     RobotCmd, "robot_cmd", self._on_cmd, volatile_qos)
-        self.get_logger().info(f"[{node_name}] Waiting for /robot_config ...")
+            RobotConfig, "robot_config", self._on_config, latched_qos
+        )
+
+        self.get_logger().info(
+            f"[{node_name}] Waiting for /robot_config ..."
+        )
 
     # ------------------------------------------------------------------
-    # Lifecycle hooks — override in subclass if needed
+    # Lifecycle
     # ------------------------------------------------------------------
 
     def _on_activate(self, msg: RobotConfig):
-        """Called synchronously before connect() on activation.
-        Use this to read parameters and initialize robot-specific state."""
         pass
 
     def _on_deactivate(self):
-        """Called synchronously before disconnect() on deactivation.
-        Use this to clear proxies, publishers, or cached state."""
         pass
 
-    # ------------------------------------------------------------------
-    # Internal config handler — do not override
-    # ------------------------------------------------------------------
-
     def _on_config(self, msg: RobotConfig):
-        """Activate or deactivate the bridge based on robot_config transitions."""
         was_active = self._active
         self._active = (
-            msg.robot_type in self.SUPPORTED_TYPES and msg.is_ready)
+            msg.robot_type in self.SUPPORTED_TYPES and msg.is_ready
+        )
 
         if self._active and not was_active:
             self._robot_type = msg.robot_type
@@ -102,207 +116,358 @@ class RobotBridge(Node):
 
         elif not self._active and was_active:
             self.get_logger().info(f"[{self.get_name()}] Deactivated.")
+
+            # Cancel every running Goal before disconnecting.
+            for channel in CHANNEL_ACTIONS:
+                state = self._channels[channel]
+                with state["lock"]:
+                    for record in state["goals"].values():
+                        record["cancel_event"].set()
+                self.interrupt(channel)
+
             self._on_deactivate()
             threading.Thread(target=self.disconnect, daemon=True).start()
 
     def destroy_node(self):
-        """Cleanly disconnect before the node is torn down."""
+        for channel in CHANNEL_ACTIONS:
+            state = self._channels[channel]
+            with state["lock"]:
+                for record in state["goals"].values():
+                    record["cancel_event"].set()
+            try:
+                self.interrupt(channel)
+            except Exception:
+                pass
+
         try:
             self.disconnect()
         except Exception:
             pass
+
+        try:
+            self._action_server.destroy()
+        except Exception:
+            pass
+
         super().destroy_node()
 
     # ------------------------------------------------------------------
-    # Internal command dispatcher — do not override
+    # Channel and execution-mode helpers
     # ------------------------------------------------------------------
 
-    def _on_cmd(self, msg: RobotCmd):
-        """Route an incoming validated command to the right do_* handler."""
-        self.get_logger().info(f"GOT COMMAND !!! {msg}")
-        if not self._active:
-            return
-        action = msg.action.lower().strip()
-        if action == "speak":
-            self.do_speak(msg)
-        elif action == "move":
-            self.do_move(msg)
-        elif action == "display":
-            self.do_display(msg)
-        elif action in ("relax", "stiffen"):
-            self.do_stiffness(msg, stiff=(action == "stiffen"))
-        elif action == "volume":
-            self.do_volume(msg)
-        self._after_cmd(msg)
+    @staticmethod
+    def channel_for_action(action: str) -> str | None:
+        return ACTION_CHANNELS.get(action.lower().strip())
 
     def _on_goal(self, goal_request):
-        self.get_logger().info(
-            f"[ACTION] Goal reçu : action={goal_request.action!r}"
-        )
+        action = goal_request.action.lower().strip()
+        channel = self.channel_for_action(action)
 
-        if not self._active:
+        if channel is None:
             self.get_logger().warning(
-                "[ACTION] Goal rejeté : bridge inactive"
+                f"[ACTION] Rejected unknown action: {action!r}"
             )
             return GoalResponse.REJECT
 
-        with self._state_lock:
-            if self._goal_busy:
+        if not self._active:
+            self.get_logger().warning(
+                f"[ACTION] Rejected {action}: bridge inactive"
+            )
+            return GoalResponse.REJECT
+
+        mode = int(goal_request.execution_mode)
+        if mode not in (PARALLEL, PREEMPT, EXCLUSIVE):
+            self.get_logger().warning(
+                f"[ACTION] Rejected {action}: invalid execution mode {mode}"
+            )
+            return GoalResponse.REJECT
+
+        state = self._channels[channel]
+        should_interrupt = False
+
+        with state["lock"]:
+            self.get_logger().info(
+                f"[ACTION:{channel}] Goal request: {action}, mode={mode}, "
+                f"active_goals={len(state['goals'])}, "
+                f"exclusive_goal={state['exclusive_goal']}, "
+                f"exclusive_pending={state['exclusive_pending']}"
+            )
+            exclusive_active = state["exclusive_goal"] is not None
+            exclusive_pending = state["exclusive_pending"]
+
+            if mode == PARALLEL:
+                if exclusive_active or exclusive_pending:
+                    self.get_logger().info(
+                        f"[ACTION:{channel}] PARALLEL rejected: "
+                        "channel is exclusively reserved"
+                    )
+                    return GoalResponse.REJECT
+
+            elif mode == PREEMPT:
+                # An exclusive Goal that has been accepted but has not yet
+                # entered its execute callback cannot safely be preempted.
+                if exclusive_pending:
+                    self.get_logger().info(
+                        f"[ACTION:{channel}] PREEMPT rejected: "
+                        "an exclusive Goal is starting"
+                    )
+                    return GoalResponse.REJECT
+
+                for record in state["goals"].values():
+                    record["preempted"] = True
+                    record["cancel_event"].set()
+
+                # PREEMPT replaces any currently active exclusive Goal.
+                state["exclusive_goal"] = None
+                should_interrupt = bool(state["goals"])
+
+            elif mode == EXCLUSIVE:
+                if exclusive_active or exclusive_pending:
+                    self.get_logger().info(
+                        f"[ACTION:{channel}] EXCLUSIVE rejected: "
+                        "another exclusive Goal is active or starting"
+                    )
+                    return GoalResponse.REJECT
+
+                for record in state["goals"].values():
+                    record["preempted"] = True
+                    record["cancel_event"].set()
+
+                state["exclusive_pending"] = True
+                state["exclusive_goal"] = None
+                should_interrupt = bool(state["goals"])
+
+        if should_interrupt:
+            try:
+                self.interrupt(channel)
+            except Exception as exc:
                 self.get_logger().warning(
-                    "[ACTION] Goal rejeté : une commande est déjà en cours"
+                    f"[ACTION:{channel}] Interrupt failed: {exc}"
                 )
-                return GoalResponse.REJECT
 
-            self._goal_busy = True
-            self._cancel_event = threading.Event()
-
-        self.get_logger().info("[ACTION] Goal accepté")
+        self.get_logger().info(
+            f"[ACTION:{channel}] Accepted {action} "
+            f"(mode={mode})"
+        )
         return GoalResponse.ACCEPT
 
     def _on_cancel(self, goal_handle):
-        """Request cancellation of the current goal."""
+        request = goal_handle.request
+        action = request.action.lower().strip()
+        channel = self.channel_for_action(action)
 
-        with self._state_lock:
-            if self._cancel_event is None:
+        if channel is None:
+            return CancelResponse.REJECT
+
+        goal_id = bytes(goal_handle.goal_id.uuid)
+        state = self._channels[channel]
+
+        with state["lock"]:
+            record = state["goals"].get(goal_id)
+            if record is None:
                 return CancelResponse.REJECT
 
-            self._cancel_event.set()
+            record["cancel_event"].set()
 
-        self.get_logger().info("Cancellation requested.")
+        self.get_logger().info(
+            f"[ACTION:{channel}] Cancellation requested for {action}"
+        )
 
-        # Demande au robot d'interrompre physiquement son action.
-        self.interrupt()
+        try:
+            self.interrupt(channel)
+        except Exception as exc:
+            self.get_logger().warning(
+                f"[ACTION:{channel}] Interrupt failed: {exc}"
+            )
 
         return CancelResponse.ACCEPT
 
-    def interrupt(self):
-        """Arrête physiquement ce que le robot fait. À surcharger (stopAll, stopMove, stopBehavior...)."""
-        pass
+    def _execute(self, goal_handle):
+        request = goal_handle.request
+        action = request.action.lower().strip()
+        channel = self.channel_for_action(action)
+        result = ExecuteCommand.Result()
+
+        if channel is None:
+            result.success = False
+            result.message = f"Unknown action: {action}"
+            goal_handle.abort()
+            return result
+
+        mode = int(request.execution_mode)
+        goal_id = bytes(goal_handle.goal_id.uuid)
+        state = self._channels[channel]
+        cancel_event = threading.Event()
+
+        record = {
+            "cancel_event": cancel_event,
+            "mode": mode,
+            "action": action,
+            "preempted": False,
+            "done": threading.Event()
+        }
+
+        with state["lock"]:
+            # The Goal may have been preempted between acceptance and
+            # the beginning of this execute callback.
+            if mode == EXCLUSIVE:
+                state["exclusive_pending"] = False
+
+            casualties = [r for r in state["goals"].values() if r["preempted"]]
+
+            state["goals"][goal_id] = record
+
+            if mode == EXCLUSIVE:
+                state["exclusive_goal"] = goal_id
+
+        previous_event = getattr(
+            self._goal_context, "cancel_event", None
+        )
+        self._goal_context.cancel_event = cancel_event
+
+        try:
+            if cancel_event.is_set() or goal_handle.is_cancel_requested:
+                result.success = False
+                result.message = "Command cancelled before execution."
+                if goal_handle.is_cancel_requested:
+                    goal_handle.canceled()
+                else:
+                    goal_handle.abort()
+                return result
+
+            if not self._active:
+                raise RuntimeError("Bridge is inactive.")
+
+            for victim in casualties:
+                if not victim["done"].wait(timeout=3.0):
+                    self.get_logger().warning(
+                        f"[ACTION:{
+                            channel}] a preempted goal did not stop within 3 seconds"
+                    )
+
+            self.get_logger().info(
+                f"[ACTION:{channel}] Executing {action} (mode={mode})"
+            )
+
+            feedback = ExecuteCommand.Feedback()
+            feedback.status = "executing"
+            goal_handle.publish_feedback(feedback)
+
+            self.dispatch(request)
+            self._after_cmd(request)
+
+            if goal_handle.is_cancel_requested:
+                result.success = False
+                result.message = "Command cancelled."
+                goal_handle.canceled()
+
+            elif cancel_event.is_set():
+                result.success = False
+                result.message = "Command preempted by another Goal."
+                goal_handle.abort()
+
+            else:
+                result.success = True
+                result.message = "Command executed successfully."
+                goal_handle.succeed()
+
+        except Exception as exc:
+            result.success = False
+            result.message = str(exc)
+
+            if goal_handle.is_cancel_requested:
+                goal_handle.canceled()
+            else:
+                self.get_logger().error(
+                    f"[ACTION:{channel}] {action} failed: {exc}"
+                )
+                goal_handle.abort()
+
+        finally:
+            self._goal_context.cancel_event = previous_event
+
+            with state["lock"]:
+                state["goals"].pop(goal_id, None)
+
+                if state["exclusive_goal"] == goal_id:
+                    state["exclusive_goal"] = None
+
+                record["done"].set()
+
+                self.get_logger().info(
+                    f"[ACTION:{channel}] Goal {goal_id.hex()[:8]} released. "
+                    f"active_goals={len(state['goals'])}, "
+                    f"exclusive_goal={state['exclusive_goal']}, "
+                    f"exclusive_pending={state['exclusive_pending']}"
+                )
+
+        return result
+
+    def _get_cancel_event(self):
+        """Return the cancellation Event belonging to the current Goal."""
+        return getattr(self._goal_context, "cancel_event", None)
+
+    # ------------------------------------------------------------------
+    # Legacy dispatcher
+    # ------------------------------------------------------------------
+
+    def _on_cmd(self, msg: RobotCmd):
+        if not self._active:
+            return
+        self.dispatch(msg)
+        self._after_cmd(msg)
 
     def dispatch(self, req):
         action = req.action.lower().strip()
+
         if action == "speak":
             self.do_speak(req)
+        elif action == "volume":
+            self.do_volume(req)
         elif action == "move":
             self.do_move(req)
         elif action == "display":
             self.do_display(req)
         elif action in ("relax", "stiffen"):
             self.do_stiffness(req, stiff=(action == "stiffen"))
-        elif action == "volume":
-            self.do_volume(req)
         else:
-            raise ValueError(f"action inconnue: {req.action}")
-
-    def _execute(self, goal_handle):
-        result = ExecuteCommand.Result()
-
-        try:
-            # Récupère l'Event associé au Goal accepté.
-            with self._state_lock:
-                cancel_event = self._cancel_event
-
-            if cancel_event is None:
-                raise RuntimeError("No cancellation event found for goal.")
-
-            if cancel_event.is_set() or goal_handle.is_cancel_requested:
-                goal_handle.canceled()
-                result.message = "Command cancelled before execution."
-                return result
-
-            if not self._active:
-                raise RuntimeError("Bridge is inactive.")
-
-            self.get_logger().info(
-                f"Executing action: {goal_handle.request.action}"
-            )
-
-            # Feedback : début de l'exécution.
-            feedback = ExecuteCommand.Feedback()
-            feedback.status = "executing"
-            goal_handle.publish_feedback(feedback)
-
-            # Exécution synchrone de la commande.
-            self.dispatch(goal_handle.request)
-            self._after_cmd(goal_handle.request)
-
-            # Vérifie si une annulation a été demandée pendant l'exécution.
-            if cancel_event.is_set() or goal_handle.is_cancel_requested:
-                goal_handle.canceled()
-                result.success = False
-                result.message = "Command cancelled."
-            else:
-                goal_handle.succeed()
-                result.success = True
-                result.message = "Command executed successfully."
-
-        except Exception as exc:
-            result.success = False
-            result.message = str(exc)
-
-            # Si l'exception est liée à une interruption, on termine
-            # le Goal comme annulé plutôt que comme échoué.
-            if goal_handle.is_cancel_requested:
-                goal_handle.canceled()
-            else:
-                self.get_logger().error(
-                    f"Command execution failed: {exc}"
-                )
-                goal_handle.abort()
-
-        finally:
-            # Libère systématiquement le robot.
-            with self._state_lock:
-                self._goal_busy = False
-                self._cancel_event = None
-
-        return result
+            raise ValueError(f"Unknown action: {req.action}")
 
     # ------------------------------------------------------------------
-    # Public interface — subclasses implement these
+    # Public adapter interface
     # ------------------------------------------------------------------
 
     def connect(self):
-        """Open the connection to the robot.
-        Called in a background thread after activation.
-        Must be non-blocking (or handle blocking internally with threads)."""
         raise NotImplementedError
 
     def disconnect(self):
-        """Close the connection to the robot gracefully.
-        Called in a background thread on deactivation and at node teardown."""
         pass
 
-    def _after_cmd(self, msg: RobotCmd):
-        """Called after every command dispatch. Subclasses can override."""
+    def interrupt(self, channel: str):
+        """Physically interrupt the specified resource channel."""
+        pass
+
+    def _after_cmd(self, msg):
         pass
 
     def do_speak(self, msg: ExecuteCommand.Goal):
-        """Execute a speak command (msg.text, msg.language)."""
         raise NotImplementedError
 
     def do_move(self, msg: ExecuteCommand.Goal):
-        """Execute a move / gesture / walk / posture command (msg.motion_name, msg.speed)."""
         raise NotImplementedError
 
     def do_display(self, msg: ExecuteCommand.Goal):
-        """Execute a display command (msg.emotion, msg.led_name, msg.color,
-        msg.image_path, msg.duration_ms)."""
         raise NotImplementedError
 
     def do_stiffness(self, msg: ExecuteCommand.Goal, stiff: bool):
-        """Execute a relax/stiffen command (msg.motion_name = body part).
-        Default implementation logs that the action is not supported."""
         label = "stiffen" if stiff else "relax"
         self.get_logger().info(
-            f"[{self.get_name()}] '{label}' not supported on this robot — skipped."
+            f"[{self.get_name()}] '{label}' not supported — skipped."
         )
 
     def do_volume(self, msg: ExecuteCommand.Goal):
-        """Set audio output volume. msg.speed is the level (0.0–1.0).
-        Default implementation logs that the action is not supported."""
         self.get_logger().info(
-            f"[{self.get_name()}] 'volume' not supported on this robot — skipped."
+            f"[{self.get_name()}] 'volume' not supported — skipped."
         )
 
     def log_warning(self, msg: str):
