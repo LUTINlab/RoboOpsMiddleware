@@ -955,7 +955,7 @@ def _register_routes(app: 'Flask', node: WozNode):
             walk_spd = max(
                 0.0, min(1.0, float(payload.get('walk_speed', 1.0))))
             session.exec_cmd(
-                action='move', motion_name=_WALK_MAP[button], speed=walk_spd)
+                action='move', motion_name=_WALK_MAP[button], mode=PREEMPT, speed=walk_spd)
             return jsonify({})
 
         if button in _HEAD_MAP:

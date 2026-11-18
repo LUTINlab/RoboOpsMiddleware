@@ -680,8 +680,18 @@ var JoyStick2 = (function (container, parameters, callback) {
 		const walking = getCardinalDirection();
 		// Y-axis magnitude × global speed multiplier (set by speed widget)
 		const rawMag = Math.min(1.0, Math.abs((movedY - centerY) / maxMoveStick));
+		const rawX = Math.min(1.0, Math.abs((movedX - centerX) / maxMoveStick));
+		const rawY = Math.min(1.0, Math.abs((movedY - centerY) / maxMoveStick));
 		const mult = (typeof window.wozSpeedMult === 'number') ? window.wozSpeedMult : 0.6;
-		const walkSpeed = parseFloat((rawMag * mult).toFixed(2));
+
+		let walkSpeed;
+		if (walking === 'walk_fwd' || walking === 'walk_back') {
+			walkSpeed = rawY * mult;
+		} else if (walking !== 'stop') {
+			walkSpeed = rawX * mult;
+		} else {
+			walkSpeed = 0.0;
+		}
 
 		const dirChanged = walking !== prevWalk;
 		const speedChanged = Math.abs(walkSpeed - prevWalkSpeed) >= 0.12;

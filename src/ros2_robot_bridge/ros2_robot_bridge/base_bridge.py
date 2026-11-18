@@ -188,6 +188,8 @@ class RobotBridge(Node):
         with state["lock"]:
             self.get_logger().info(
                 f"[ACTION:{channel}] Goal request: {action}, mode={mode}, "
+                f"motion: {goal_request.motion_name}, "
+                f"duration_ms: {goal_request.duration_ms}, "
                 f"active_goals={len(state['goals'])}, "
                 f"exclusive_goal={state['exclusive_goal']}, "
                 f"exclusive_pending={state['exclusive_pending']}"

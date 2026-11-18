@@ -497,7 +497,8 @@ class NaoBridge(RobotBridge):
             return
 
         if name.lower() in WALK_CMDS:
-            self._do_walk(name.lower(), speed, msg.duration_ms, cancel)
+            self._do_walk(name.lower(), speed, msg.duration_ms,
+                          cancel, msg.execution_mode)
             return
 
         if name.lower() in POSTURE_NAMES:
@@ -531,8 +532,8 @@ class NaoBridge(RobotBridge):
         else:
             raise ValueError(f"Unknown motion_name: '{name}'")
 
-    def _do_walk(self, name, speed, duration_ms, cancel):
-        """Marche pendant `duration_ms` (2 s par défaut), interrompable."""
+    def _do_walk(self, name, speed, duration_ms, cancel, mode):
+        """Marche pendant `duration_ms` (5 s par défaut), interrompable."""
         vx, vy, vth = WALK_CMDS[name]
         vx *= speed
         vy *= speed
@@ -545,11 +546,18 @@ class NaoBridge(RobotBridge):
                 self._cmd_vel_pub.publish(Twist())
             return
 
-        duration = (duration_ms if duration_ms > 0 else 2000) / 1000.0
+        if duration_ms > 0:
+            duration = duration_ms / 1000.0
+        elif mode == EXCLUSIVE:
+            duration = 5.0
+        else:
+            duration = None
+        dur_label = f"{
+            duration:.2f}s" if duration is not None else "cancel/interrupt"
         self.get_logger().info(
             f"[NaoBridge] walk '{name}' → vx={
                 vx:.3f} vy={vy:.3f} vth={vth:.3f} "
-            f"for {duration:.2f}s")
+            f"for {dur_label}")
 
         if self._motion_proxy is not None:
             try:
@@ -560,8 +568,13 @@ class NaoBridge(RobotBridge):
                 if cancel.is_set():
                     return
                 self._motion_proxy.moveInit()
+                if cancel.is_set():
+                    return
                 self._motion_proxy.moveToward(vx, vy, vth)
-                cancel.wait(duration)
+                if duration is None:
+                    cancel.wait()
+                else:
+                    cancel.wait(duration)
             except Exception as exc:
                 if not cancel.is_set():
                     self._on_proxy_error("walk", exc)
@@ -756,11 +769,15 @@ class NaoBridge(RobotBridge):
 
         color_int = (r << 16) | (g << 8) | b
         if self._leds_proxy is None:
+            dur_label = f"{
+                duration:.2f}s" if duration is not None else "cancel/interrupt"
             self.get_logger().warning(
-                f"[NaoBridge][DRY-RUN] display {label} for {duration:.1f}s (qi not connected)")
+                f"[NaoBridge][DRY-RUN] display {label} for {dur_label} (qi not connected)")
             return
+        dur_label = f"{
+            duration:.2f}s" if duration is not None else "cancel/interrupt"
         self.get_logger().info(
-            f"[NaoBridge] display {label} for {duration:.1f}s")
+            f"[NaoBridge] display {label} for {dur_label}")
 
         # Tous les groupes en parallèle (qi futures), puis attente interrompable
         futures = []
