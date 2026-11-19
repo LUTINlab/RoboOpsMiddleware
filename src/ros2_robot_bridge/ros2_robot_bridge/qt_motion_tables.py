@@ -23,7 +23,7 @@ QT_JOINT_TOPICS = {
 
 # Positional order for each Float64MultiArray command topic
 QT_JOINT_ORDER = {
-    "head":  ["HeadPitch", "HeadYaw"],
+    "head":  ["HeadYaw", "HeadPitch"],
     "left":  ["LeftShoulderPitch", "LeftShoulderRoll", "LeftElbowRoll"],
     "right": ["RightShoulderPitch", "RightShoulderRoll", "RightElbowRoll"],
 }

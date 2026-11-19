@@ -1,22 +1,39 @@
 #!/usr/bin/env python3
 # QTrobot bridge adapter.
-# Translates RobotCmd messages into QTrobot ROS1 calls forwarded over rosbridge (roslibpy).
+# Translates ExecuteCommand action goals into QTrobot ROS1 calls
+# forwarded over rosbridge (roslibpy).
+
+import math
+import rclpy
 import threading
 import time
-import rclpy
-from ros2_robot_bridge.qt_sensor import QTSensor
-from ros2_robot_bridge.base_bridge import RobotBridge
+
 from ros2_robot_bridge.action import ExecuteCommand
+from ros2_robot_bridge.base_bridge import RobotBridge, EXCLUSIVE
 from ros2_robot_bridge.qt_motion_tables import (QT_TOPICS, QT_JOINT_TOPICS,
                                                 QT_JOINT_ORDER, QT_MOTION_MAP,
                                                 QT_CUSTOM_GESTURES,
                                                 QT_EMOTION_MAP)
+from ros2_robot_bridge.qt_sensor import QTSensor
 
 try:
     import roslibpy
     _HAS_ROSLIBPY = True
 except ImportError:
     _HAS_ROSLIBPY = False
+
+
+# Same walk names as NaoBridge.WALK_CMDS (used by the WOZ joystick + buttons).
+# QTrobot has no locomotion: recognized so we can cleanly skip instead of
+# failing on a bogus "QT/walk_forward" gesture.
+WALK_CMDS = {
+    "walk_forward", "walk_backward", "walk_left", "walk_right",
+    "turn_left", "turn_right", "stop",
+}
+
+# Rough TTS duration estimate (chars/second). The QTrobot interface gives no
+# end-of-speech feedback, so blocking speech waits this long, interruptibly.
+SPEECH_CHARS_PER_SEC = 15.0
 
 
 class QTBridge(RobotBridge):
@@ -27,7 +44,7 @@ class QTBridge(RobotBridge):
     def __init__(self, id: int, host: str, namespace: str = "",
                  port: int = 9090, version: str = "qt1"):
         node_name = "qt_bridge_" + str(id)
-        super().__init__(node_name, namespace=namespace, robot_version=version)
+        super().__init__(node_name, namespace=namespace)
 
         self.declare_parameter("qt_host", host)
         self.declare_parameter("qt_port", port)
@@ -44,8 +61,9 @@ class QTBridge(RobotBridge):
         self._joint_positions: dict = {}
         self._joint_names_logged = False
         self._connect_lock = threading.Lock()
+        self._tts_lang = None            # dernière langue configurée sur le robot
 
-        if self.get_parameter("sensors").get_parameter_value().bool_value():
+        if self.get_parameter("sensors").get_parameter_value().bool_value:
             self._sensor = QTSensor(self)
 
     # ------------------------------------------------------------------
@@ -63,6 +81,7 @@ class QTBridge(RobotBridge):
             self._sensor.stop()
         self._pubs.clear()
         self._joint_names_logged = False
+        self._tts_lang = None
 
     def connect(self):
         """Point d'entrée public : ne connecte qu'une fois."""
@@ -220,9 +239,9 @@ class QTBridge(RobotBridge):
 
     def _pub_ros1(self, key, payload):
         """Publish a String message to the versioned QTrobot topic for `key`."""
-        if self._client is None or not self._client.is_connected:
+        if not self.connected:
             self.get_logger().warning(
-                f"[QtBridge][NOT CONNECTED] dropped {key} → {payload}")
+                f"[QtBridge][DRY-RUN] {key} → {payload} (not connected)")
             return
         if key not in self._pubs:
             self._pubs[key] = roslibpy.Topic(
@@ -230,9 +249,36 @@ class QTBridge(RobotBridge):
             )
         self._pubs[key].publish(roslibpy.Message(payload))
 
+    def _safe_pub(self, key, payload):
+        """Best-effort publish : ne lève jamais, loggue l'échec."""
+        try:
+            self._pub_ros1(key, payload)
+        except Exception as exc:
+            self.get_logger().warning(
+                f"[QtBridge] publish {key} failed: {exc}")
+
+    def _call_service(self, name, srv_type, payload):
+        """Synchronous roslibpy service call → response dict, or None."""
+        if not self.connected:
+            self.get_logger().warning(
+                f"[QtBridge][DRY-RUN] {name} {payload} (not connected)")
+            return None
+        return roslibpy.Service(
+            self._client, name, srv_type
+        ).call(roslibpy.ServiceRequest(payload))
+
+    def _safe_call(self, name, srv_type, payload, label=None):
+        """Best-effort service call : ne lève jamais, loggue l'échec."""
+        try:
+            return self._call_service(name, srv_type, payload)
+        except Exception as exc:
+            self.get_logger().warning(
+                f"[QtBridge] {label or name} call failed: {exc}")
+            return None
+
     def _pub_joint_trajectory(self, group_key, joints, angles):
         """Send a Float64MultiArray to the given joint group topic in fixed positional order."""
-        if self._client is None or not self._client.is_connected:
+        if not self.connected:
             return
         topic_name = QT_JOINT_TOPICS[group_key]
         order = QT_JOINT_ORDER[group_key]
@@ -269,27 +315,59 @@ class QTBridge(RobotBridge):
         "RElbowYaw":      "RightElbowYaw",
     }
 
+    def _cancel(self):
+        """Event d'annulation du goal en cours (posé par base_bridge, propre au thread)."""
+        return self._get_cancel_event() or threading.Event()
+
     # ------------------------------------------------------------------
     # speak
     # ------------------------------------------------------------------
 
-    def do_speak(self, msg: ExecuteCommand):
-        """Publish speech text to /qt_robot/speech/say via rosbridge."""
-        if not msg.text:
+    def do_speak(self, msg: ExecuteCommand.Goal):
+        """Speaks via /qt_robot/speech/say and blocks until the estimated end."""
+        cancel = self._cancel()
+        if not msg.text or cancel.is_set():
             return
         lang = msg.language or "fr-FR"
         self.get_logger().info(f"[QtBridge] speak [{lang}]: {msg.text}")
-        self._pub_ros1("speech", {"data": msg.text})
+
+        # Configure TTS language lazily (service /qt_robot/speech/config).
+        if lang and lang != self._tts_lang:
+            if self._safe_call(
+                "/qt_robot/speech/config", "qt_robot_interface/speech_config",
+                {"language": lang}, label="speech/config",
+            ) is not None:
+                self._tts_lang = lang
+
+        if not self.connected:
+            self.get_logger().warning(
+                "[QtBridge][DRY-RUN] speak (not connected)")
+            return
+        try:
+            self._pub_ros1("speech", {"data": msg.text})
+        except Exception as exc:
+            if cancel.is_set():
+                return
+            raise
+
+        # Estimate duration since QT provides no TTS completion feedback
+        duration = max(1.0, len(msg.text) / SPEECH_CHARS_PER_SEC)
+        self.get_logger().info(
+            f"[QtBridge] speak: estimated {duration:.2f}s for {len(msg.text)} chars")
+        if cancel.wait(duration):
+            # Preempted / cancelled → stop TTS
+            self._safe_pub("speech", {"data": ""})
 
     # ------------------------------------------------------------------
     # move
     # ------------------------------------------------------------------
 
     def _do_joint_control(self, spec, speed):
-        """Parse 'Joint:angle,…' spec and dispatch to the correct joint group topic."""
+        """Parse 'Joint:angle,…' spec (degrees) and dispatch to the joint group topics."""
         head_joints, head_angles = [], []
         left_joints, left_angles = [], []
         right_joints, right_angles = [], []
+        cancel = self._get_cancel_event()
         for token in spec.split(","):
             token = token.strip()
             if ":" not in token:
@@ -302,6 +380,7 @@ class QTBridge(RobotBridge):
                 self.get_logger().warning(
                     f"[QtBridge] joint parse error: '{token}'")
                 continue
+            angle = math.degrees(angle)
             if joint.startswith("Head"):
                 head_joints.append(joint)
                 head_angles.append(angle)
@@ -357,14 +436,22 @@ class QTBridge(RobotBridge):
                 time.sleep(hold)
 
     def do_move(self, msg: ExecuteCommand.Goal):
-        """Resolve the gesture name and call /qt_robot/gesture/play via rosbridge."""
+        """Dispatch: walk skip → joints → custom gesture → gesture service. Blocking."""
         raw = (msg.motion_name or "").strip()
         if not raw:
+            self.get_logger().warning("[QtBridge] move: motion_name is empty.")
             return
 
         cancel_event = self._get_cancel_event()
 
         if cancel_event is not None and cancel_event.is_set():
+            return
+
+        # QTrobot has no locomotion — skip cleanly (same names as the NAO bridge).
+        if raw.lower() in WALK_CMDS:
+            self.get_logger().info(
+                f"[QtBridge] move: '{
+                    raw}' — QTrobot has no locomotion, skipped.")
             return
 
         # Direct joint control: "Joint:angle,Joint:angle,..."
@@ -408,29 +495,31 @@ class QTBridge(RobotBridge):
         if cancel_event is not None and cancel_event.is_set():
             return
 
-        def _on_result(result):
-            self.get_logger().info(f"[QtBridge] gesture result: {result}")
-
-        def _on_error(err):
-            self.get_logger().warning(f"[QtBridge] gesture error: {err}")
-
-        svc = roslibpy.Service(
-            self._client, "/qt_robot/gesture/play", "qt_gesture_controller/gesture_play"
-        )
         try:
-            svc.call(roslibpy.ServiceRequest(
-                {"name": name}), _on_result, _on_error)
+            result = self._call_service(
+                "/qt_robot/gesture/play", "qt_gesture_controller/gesture_play",
+                {"name": name},
+            )
         except Exception as exc:
+            if cancel_event is not None and cancel_event.is_set():
+                return
             self.get_logger().error(
                 f"[QtBridge] gesture service call failed: {exc}")
             raise
+
+        # The gesture play service returns as soon as it finishes; if no feedback
+        # is ever received, bounded wait so an EXCLUSIVE goal can't be held forever
+        if result is None and msg.execution_mode == EXCLUSIVE:
+            cancel_event.wait(5.0)
 
     # ------------------------------------------------------------------
     # display
     # ------------------------------------------------------------------
 
-    def do_display(self, msg: ExecuteCommand):
-        """Show emotion, image, or log-and-skip LED requests."""
+    def do_display(self, msg: ExecuteCommand.Goal):
+        """Show emotion, image, or skip LED requests (not supported on QT)."""
+        cancel = self._cancel()
+
         if msg.led_name:
             self.get_logger().info(
                 f"[QtBridge] display led '{msg.led_name}' color='{msg.color}' "
@@ -441,20 +530,14 @@ class QTBridge(RobotBridge):
         if msg.image_path:
             self.get_logger().info(
                 f"[QtBridge] display image: {msg.image_path}")
-            try:
-                svc = roslibpy.Service(
-                    self._client, "/qt_robot/emotion/show", "qt_robot_interface/emotion_show"
-                )
-                svc.call(
-                    roslibpy.ServiceRequest({"name": msg.image_path}),
-                    lambda r: self.get_logger().info(
-                        f"[QtBridge] image display result: {r}"),
-                    lambda e: self.get_logger().warning(
-                        f"[QtBridge] image display error: {e}"),
-                )
-            except Exception as exc:
-                self.get_logger().error(
-                    f"[QtBridge] image display service call failed: {exc}")
+            result = self._safe_call(
+                "/qt_robot/emotion/show", "qt_robot_interface/emotion_show",
+                {"name": msg.image_path}, label="image display",
+            )
+            if result is not None and not result.get("status"):
+                self.get_logger().warning(
+                    "[QtBridge] image display returned status=False. "
+                    "Check that the image exists on the robot.")
             return
 
         if msg.emotion:
@@ -465,11 +548,9 @@ class QTBridge(RobotBridge):
             else:
                 emotion_key = raw_emotion.lower()
                 if emotion_key not in QT_EMOTION_MAP:
-                    self.get_logger().warning(
-                        f"[QtBridge] unknown emotion '{emotion_key}'. "
-                        f"Valid: {', '.join(QT_EMOTION_MAP.keys())}"
-                    )
-                    return
+                    valid = ', '.join(QT_EMOTION_MAP.keys())
+                    raise ValueError(
+                        f"unknown emotion '{emotion_key}'. Valid: {valid}")
                 emotion_path = f"QT/{QT_EMOTION_MAP[emotion_key]}"
             duration_ms = msg.duration_ms
             self.get_logger().info(
@@ -477,50 +558,80 @@ class QTBridge(RobotBridge):
                 + (f" for {duration_ms}ms" if duration_ms > 0 else "")
             )
 
-            def _on_result(result):
-                if result.get("status"):
-                    self.get_logger().info(
-                        f"[QtBridge] emotion '{emotion_path}' done.")
-                else:
-                    self.get_logger().warning(
-                        f"[QtBridge] emotion '{
-                            emotion_path}' returned status=False. "
-                        "Check that the emotion file exists on the robot."
-                    )
-
-            def _on_error(err):
-                self.get_logger().warning(f"[QtBridge] emotion error: {err}")
-
+            if not self.connected:
+                self.get_logger().warning(
+                    "[QtBridge][DRY-RUN] display emotion (not connected)")
+                return
             try:
-                svc = roslibpy.Service(
-                    self._client, "/qt_robot/emotion/show", "qt_robot_interface/emotion_show"
+                result = self._call_service(
+                    "/qt_robot/emotion/show", "qt_robot_interface/emotion_show",
+                    {"name": emotion_path},
                 )
-                svc.call(roslibpy.ServiceRequest(
-                    {"name": emotion_path}), _on_result, _on_error)
-                if duration_ms > 0:
-                    def _auto_stop():
-                        time.sleep(duration_ms / 1000.0)
-                        try:
-                            stop_svc = roslibpy.Service(
-                                self._client, "/qt_robot/emotion/stop", "std_srvs/Trigger"
-                            )
-                            stop_svc.call(
-                                roslibpy.ServiceRequest(),
-                                lambda r: self.get_logger().info(
-                                    f"[QtBridge] emotion stopped after {
-                                        duration_ms}ms"
-                                ),
-                                lambda e: self.get_logger().warning(
-                                    f"[QtBridge] emotion stop error: {e}"
-                                ),
-                            )
-                        except Exception as ex:
-                            self.get_logger().warning(
-                                f"[QtBridge] emotion stop failed: {ex}")
-                    threading.Thread(target=_auto_stop, daemon=True).start()
             except Exception as exc:
-                self.get_logger().error(
-                    f"[QtBridge] emotion service call failed: {exc}")
+                if cancel.is_set():
+                    return
+                raise
+            if result is not None and not result.get("status"):
+                self.get_logger().warning(
+                    f"[QtBridge] emotion '{
+                        emotion_path}' returned status=False. "
+                    "Check that the emotion file exists on the robot.")
+
+            # Interruptible hold, then stop on the display channel
+            if duration_ms > 0:
+                cancel.wait(duration_ms / 1000.0)
+                self._stop_emotion()
+
+    def _stop_emotion(self):
+        self._safe_call(
+            "/qt_robot/emotion/stop", "std_srvs/Trigger", {},
+            label="emotion stop",
+        )
+        self.get_logger().info("[QtBridge] emotion stopped.")
+
+    # ------------------------------------------------------------------
+    # volume
+    # ------------------------------------------------------------------
+
+    def do_volume(self, msg: ExecuteCommand.Goal):
+        """Set speaker volume via /qt_robot/setting/setVolume (msg.value = 0.0–1.0)."""
+        cancel = self._cancel()
+        level = max(0, min(100, int(msg.value * 100)))
+        self.get_logger().info(f"[QtBridge] VOLUME → {level}%")
+        if not self.connected:
+            self.get_logger().warning(
+                "[QtBridge][DRY-RUN] volume command (not connected)")
+            return
+        try:
+            self._call_service(
+                "/qt_robot/setting/setVolume",
+                "qt_robot_interface/setting_setVolume",
+                {"volume": level},
+            )
+        except Exception as exc:
+            if cancel.is_set():
+                return
+            self.get_logger().error(
+                f"[QtBridge] setVolume failed: {exc} — verify the service "
+                "type/arg with: rosservice info /qt_robot/setting/setVolume")
+
+    # ------------------------------------------------------------------
+    # interruption (par canal)
+    # ------------------------------------------------------------------
+
+    def interrupt(self, channel: str):
+        """Arrête réellement le robot sur ce canal (best-effort, ne lève jamais)."""
+        self.get_logger().info(f"[QtBridge] interrupt '{channel}'")
+        if channel == "speech":
+            # Empty text: stops the current TTS
+            self._safe_pub("speech", {"data": ""})
+        elif channel == "motion":
+            # Pas d'API QT standard pour couper un geste déjà lancé ; les
+            # gestes custom s'arrêtent via leur cancel_event, les appels
+            # service courts se terminent seuls.
+            pass
+        elif channel == "display":
+            self._stop_emotion()
 
 
 def main(args=None):

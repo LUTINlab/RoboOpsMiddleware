@@ -319,6 +319,48 @@ var JoyStick = (function (container, parameters, callback) {
 	};
 
 	/**
+	* @desc 
+	* @return 
+	*/
+
+	let prevHead = { x: 0, y: 0 };
+	const HEAD_DEADZONE = 0.25;
+	const HEAD_STEP = 0.03;
+
+	this.GetHead = function () {
+		let nx = Math.max(-1, Math.min(1, (movedX - centerX) / maxMoveStick));
+		let ny = Math.max(-1, Math.min(1, (movedY - centerY) / maxMoveStick));
+
+		const mag = Math.hypot(nx, ny);
+		if (mag < HEAD_DEADZONE) {
+			nx = 0; ny = 0;
+		} else {
+			const s = (mag - HEAD_DEADZONE) / (1 - HEAD_DEADZONE) / mag;
+			nx *= s; ny *= s;
+		}
+
+		nx = Math.round(nx * 100) / 100;
+		ny = Math.round(ny * 100) / 100;
+
+		const backToZero = (nx === 0 && ny === 0) && (prevHead.x !== 0 || prevHead.y !== 0);
+		const changed = Math.abs(nx - prevHead.x) >= HEAD_STEP || Math.abs(ny - prevHead.y) >= HEAD_STEP;
+
+		if (changed || backToZero) {
+			$.ajax({
+				type: "POST",
+				contentType: "application/json; charset=utf-8",
+				url: WOZ_BASE + "/woz",
+				dataType: "json",
+				processData: false,
+				data: JSON.stringify({ head: { x: nx, y: ny } }),
+			});
+			prevHead = { x: nx, y: ny };
+		}
+		return prevHead;
+
+	};
+
+	/**
 	 * @desc Get the direction of the cursor as a string that indicates the cardinal points where this is oriented
 	 * @return String of cardinal point N, NE, E, SE, S, SW, W, NW and C when it is placed in the center
 	 */

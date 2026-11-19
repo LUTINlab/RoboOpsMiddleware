@@ -171,17 +171,9 @@ _WALK_MAP = {
     'stop':        'stop',
 }
 
-_HEAD_MAP = {
-    'up':        (0.0, -20.0),
-    'down':      (0.0,  10.0),
-    'left':      (+20.0,  0.0),
-    'right':     (-20.0,  0.0),
-    'upleft':    (+20.0, -20.0),
-    'upright':   (-20.0, -20.0),
-    'downleft':  (+10.0, +10.0),
-    'downright': (-10.0, +10.0),
-    'center':    (0.0,   0.0),
-}
+HEAD_YAW_MAX = 30.0
+HEAD_PITCH_UP_MAX = 20.0
+HEAD_PITCH_DOWN_MAX = 15.0
 
 
 class RobotSession:
@@ -684,7 +676,7 @@ class WozNode(Node):
             self, ExecuteCommand, f"/{ns}/execute_command",
             callback_group=self._cb_group)
         bridge = QTBridge(
-            rid, host, ns, sensors=self._sensors_enabled) if robot_type == "qtrobot" else NaoBridge(rid, host, ns, sensors=self._sensors_enabled, sound_sensitivity=self._sound_sensitivity)
+            rid, host, ns) if robot_type == "qtrobot" else NaoBridge(rid, host, ns, sensors=self._sensors_enabled, sound_sensitivity=self._sound_sensitivity)
         self._executor.add_node(bridge)
         session = RobotSession(rid, bridge, self._lang,
                                action_client=action_client)
@@ -943,6 +935,21 @@ def _register_routes(app: 'Flask', node: WozNode):
                 pass
             return jsonify({})
 
+        head = payload.get('head')
+        if head is not None:
+            x = max(-1.0, min(1.0, float(head.get('x', 0))))
+            y = max(-1.0, min(1.0, float(head.get('y', 0))))
+            yaw = -x * HEAD_YAW_MAX
+            pitch = y * (HEAD_PITCH_UP_MAX if y > 0 else HEAD_PITCH_DOWN_MAX)
+            session.exec_cmd(
+                action='move',
+                motion_name=f'HeadYaw:{math.radians(yaw):.4f},HeadPitch:{
+                    math.radians(pitch):.4f}',
+                mode=PREEMPT,
+                speed=0.15,
+            )
+            return jsonify({})
+
         button = (payload.get('command') or
                   payload.get('direction') or
                   payload.get('walk') or '')
@@ -956,16 +963,6 @@ def _register_routes(app: 'Flask', node: WozNode):
                 0.0, min(1.0, float(payload.get('walk_speed', 1.0))))
             session.exec_cmd(
                 action='move', motion_name=_WALK_MAP[button], mode=PREEMPT, speed=walk_spd)
-            return jsonify({})
-
-        if button in _HEAD_MAP:
-            yaw, pitch = _HEAD_MAP[button]
-            session.exec_cmd(
-                action='move',
-                motion_name=f'HeadYaw:{math.radians(yaw):.4f},HeadPitch:{
-                    math.radians(pitch):.4f}',
-                speed=0.15,
-            )
             return jsonify({})
 
         session.on_button(button)

@@ -247,9 +247,22 @@ class RobotBridge(Node):
                     f"[ACTION:{channel}] Interrupt failed: {exc}"
                 )
 
+        if action == 'move':
+            description = f"motion : {
+                goal_request.motion_name}, speed : {goal_request.speed}"
+        elif action == 'speak':
+            description = f"text : {goal_request.text}, lang : {
+                goal_request.language}"
+        elif action == 'volume':
+            description = f"volume : {goal_request.value}"
+        elif action == 'display':
+            description = f"led: {goal_request.led_name}, color: {
+                goal_request.color}"
+
         self.get_logger().info(
             f"[ACTION:{channel}] Accepted {action} "
             f"(mode={mode})"
+            f"({description})"
         )
         return GoalResponse.ACCEPT
 
