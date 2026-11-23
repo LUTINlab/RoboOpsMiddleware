@@ -1,5 +1,21 @@
 #!/usr/bin/env python3
-# Abstract base class for all robot bridges.
+"""
+    Classe abstraite, super classe de QTBridge et NaoBridge, pose les
+    spécifications pour ces 2 sous classes, et toutes les potentielles futures
+
+    Le bridge n'expose qu'une seule action ROS2 /<ns>/execute_commande, et
+    répartit les commandes sur 3 canaux indépendants : speech, motion, display.
+    Chaque canal à sont propre arbitrage de mode d'exécution :
+        PARALLEL : s'exécute en parallèle, rejetée si le canal est réservé en
+                   exclusif
+        PREEMPT  : annule et interrompt tout ce qui tourne sur le canal, rejeté
+                   tout de même si un goal EXCLUSIVE est en cours sur le canal
+        EXCLUSIVE: s'approprie le canal, rejette tout goal concurrent, et
+                   préempte les goals déjà en cours
+
+    Chaque goal reçoit un cancel_event (Threading.Event), transmis au thread
+    d'exécution via threading.local -> self._get_cancel_event().
+"""
 
 import threading
 
@@ -10,6 +26,8 @@ from rclpy.callback_groups import ReentrantCallbackGroup
 
 from ros2_robot_bridge.msg import RobotCmd, RobotConfig
 from ros2_robot_bridge.action import ExecuteCommand
+
+from abc import ABC, abstractmethod
 
 
 # Values stored in ExecuteCommand.action.
@@ -30,19 +48,22 @@ ACTION_CHANNELS = {
 }
 
 
-class RobotBridge(Node):
-    """Base class for robot adapters.
+class RobotBridge(Node, ABC):
+    """
+        Classe de base pour les adaptateurs.
 
-    Each adapter must implement connect(), do_speak(), do_move() and
-    do_display(). It may override do_stiffness(), do_volume(), disconnect(),
-    _on_activate(), _on_deactivate() and interrupt(channel).
+        Chaque adaptateur doit implémenter connect(), disconnect(), do_speak(),
+        do_move(), do_display. Il peut également override do_stiffness(),
+        do_volume(),_on_activate(), _on_deactivate() et interrupt(channel)
 
-    Each channel has independent Goal tracking and execution-mode arbitration.
+        Chaque canal traque indépendamment ses goals, et a son propre arbitrage
+        de l'exécution de ses goals.
     """
 
     SUPPORTED_TYPES: tuple[str, ...] = ()
 
-    def __init__(self, node_name: str, namespace: str = "", rob_version: str = ""):
+    def __init__(self, node_name: str, namespace: str = "",
+                 rob_version: str = ""):
         super().__init__(node_name, namespace=namespace)
 
         self._active = True
@@ -50,10 +71,25 @@ class RobotBridge(Node):
         self._robot_version = rob_version
 
         self._state_lock = threading.RLock()
+        # Event d'annulation du goal en cours, par thread d'exécution :
+        # les callbacks tournent dans les threads de l'executor, le do_* du
+        # bridge récupère celui de son propre goal via _get_cancel_event()
         self._goal_context = threading.local()
 
-        # Per-channel state. A Goal is registered when its execute callback
-        # starts; its UUID is used to associate cancellation with that Goal.
+        # État par canal, indépendants. Sous-clés :
+        #  "goals"            : goal_uuid (bytes) → record
+        #    record["cancel_event"] : Event pour annuler ce goal précis
+        #    record["mode"] / ["action"] : arbitrage et logs
+        #    record["preempted"]     : marqué à la préemption (traité dans
+        #                              _execute)
+        #    record["done"]          : Event posé au nettoyage — un goal qui
+        #                              préempte attend que ses victimes soient
+        #                              sorties
+        #  "exclusive_goal"   : uuid du goal EXCLUSIVE en cours, sinon None
+        #  "exclusive_pending": un EXCLUSIVE est accepté mais pas encore
+        #                       entré dans _execute (fenêtre non préemptable)
+        # L'ActionServer est créé après _channels ; un Goal est enregistré
+        # quand sa callback s'exécute ; l'UUID sert à associer les annulations.
         self._channels = {
             channel: {
                 "lock": threading.RLock(),
@@ -74,6 +110,8 @@ class RobotBridge(Node):
             callback_group=ReentrantCallbackGroup(),
         )
 
+        # QoS latched : un bridge crée après l'émetteur de robot_config reçoit
+        # immédiatement le dernier état
         latched_qos = QoSProfile(
             depth=1,
             durability=DurabilityPolicy.TRANSIENT_LOCAL,
@@ -84,7 +122,7 @@ class RobotBridge(Node):
             RobotConfig, "robot_config", self._on_config, latched_qos
         )
 
-        self.get_logger().info(
+        self.get_logger().debug(
             f"[{node_name}] Waiting for /robot_config ..."
         )
 
@@ -107,7 +145,7 @@ class RobotBridge(Node):
         if self._active and not was_active:
             self._robot_type = msg.robot_type
             self._robot_version = msg.robot_version
-            self.get_logger().info(
+            self.get_logger().debug(
                 f"[{self.get_name()}] Activated for "
                 f"{msg.robot_type.upper()} {msg.robot_version}"
             )
@@ -115,7 +153,7 @@ class RobotBridge(Node):
             threading.Thread(target=self.connect, daemon=True).start()
 
         elif not self._active and was_active:
-            self.get_logger().info(f"[{self.get_name()}] Deactivated.")
+            self.get_logger().debug(f"[{self.get_name()}] Deactivated.")
 
             # Cancel every running Goal before disconnecting.
             for channel in CHANNEL_ACTIONS:
@@ -157,9 +195,32 @@ class RobotBridge(Node):
 
     @staticmethod
     def channel_for_action(action: str) -> str | None:
+        """
+            Canal qui gère une action ('speek' -> speech ...), None si inconnue
+        """
         return ACTION_CHANNELS.get(action.lower().strip())
 
     def _on_goal(self, goal_request):
+        """
+            Phase 1 de l'action : accepter/rejeter le goal (rapide, pas d'I/O
+                                  robot).
+
+            Arbitrage par canal sous le lock de l'état :
+            - PARALLEL  : rejeté si un EXCLUSIVE est actif ou en attente de
+                          lancement
+            - PREEMPT   : rejeté si un EXCLUSIVE est "pending" (accepté,
+                          pas encore en exécution → impossible à annuler
+                          proprement) ; sinon marque tous les goals du canal
+                          comme préemptés ;
+            - EXCLUSIVE : rejeté si un EXCLUSIVE coexiste (actif ou pending) ;
+                          sinon préempte tout le canal et réserve (pending).
+
+            La préemption est en DEUX temps : pose des cancel_events sous le
+            lock, puis interrupt(channel) HORS lock (I/O robot) — les callbacks
+            des goals victimes feront le reste.
+            La ligne INFO finale est LA trace d'audit : 1 ligne par goal 
+            accepté.
+        """
         action = goal_request.action.lower().strip()
         channel = self.channel_for_action(action)
 
@@ -186,7 +247,7 @@ class RobotBridge(Node):
         should_interrupt = False
 
         with state["lock"]:
-            self.get_logger().info(
+            self.get_logger().debug(
                 f"[ACTION:{channel}] Goal request: {action}, mode={mode}, "
                 f"motion: {goal_request.motion_name}, "
                 f"duration_ms: {goal_request.duration_ms}, "
@@ -199,17 +260,17 @@ class RobotBridge(Node):
 
             if mode == PARALLEL:
                 if exclusive_active or exclusive_pending:
-                    self.get_logger().info(
+                    self.get_logger().warning(
                         f"[ACTION:{channel}] PARALLEL rejected: "
                         "channel is exclusively reserved"
                     )
                     return GoalResponse.REJECT
 
             elif mode == PREEMPT:
-                # An exclusive Goal that has been accepted but has not yet
-                # entered its execute callback cannot safely be preempted.
+                # Un goal EXCLUSIVE, accepté mais qui n'a pas encore appelé son
+                # callback, ne peut pas être préempté
                 if exclusive_pending:
-                    self.get_logger().info(
+                    self.get_logger().warning(
                         f"[ACTION:{channel}] PREEMPT rejected: "
                         "an exclusive Goal is starting"
                     )
@@ -225,7 +286,7 @@ class RobotBridge(Node):
 
             elif mode == EXCLUSIVE:
                 if exclusive_active or exclusive_pending:
-                    self.get_logger().info(
+                    self.get_logger().warning(
                         f"[ACTION:{channel}] EXCLUSIVE rejected: "
                         "another exclusive Goal is active or starting"
                     )
@@ -247,26 +308,21 @@ class RobotBridge(Node):
                     f"[ACTION:{channel}] Interrupt failed: {exc}"
                 )
 
-        if action == 'move':
-            description = f"motion : {
-                goal_request.motion_name}, speed : {goal_request.speed}"
-        elif action == 'speak':
-            description = f"text : {goal_request.text}, lang : {
-                goal_request.language}"
-        elif action == 'volume':
-            description = f"volume : {goal_request.value}"
-        elif action == 'display':
-            description = f"led: {goal_request.led_name}, color: {
-                goal_request.color}"
-
         self.get_logger().info(
-            f"[ACTION:{channel}] Accepted {action} "
-            f"(mode={mode})"
-            f"({description})"
+            f"[ACTION:{channel}] Goal: {action} mode={mode} "
+            f"text={goal_request.text!r} motion={goal_request.motion_name!r} "
+            f"emotion={goal_request.emotion!r} led={goal_request.led_name!r} "
+            f"value={goal_request.value} duration_ms={
+                goal_request.duration_ms}"
         )
         return GoalResponse.ACCEPT
 
     def _on_cancel(self, goal_handle):
+        """
+            Phase annulation externe, pose le cancel_event du goal visé, et
+            interrupt(channel) pour couper le robot immédiatement. REJECT si le 
+            goal est inconnu du canal
+        """
         request = goal_handle.request
         action = request.action.lower().strip()
         channel = self.channel_for_action(action)
@@ -284,7 +340,7 @@ class RobotBridge(Node):
 
             record["cancel_event"].set()
 
-        self.get_logger().info(
+        self.get_logger().debug(
             f"[ACTION:{channel}] Cancellation requested for {action}"
         )
 
@@ -298,6 +354,19 @@ class RobotBridge(Node):
         return CancelResponse.ACCEPT
 
     def _execute(self, goal_handle):
+        """
+            Phase 2 : exécution du goal accepté (dans un thread de l'executor)
+
+            1. Enregistre le record du goal. Si le goal est EXCLUSIVE, consomme
+               la réservation posée par _on_goal : le goal entre en exécution,
+               la fenêtre "accepté mais pas encore démarré" se referme.
+               Un PREEMPT entrant peut désormais le préempter normalement.
+            2. Fait sortir les goals préemptés : abandon des "victimes" (goals
+               préemptés avant le goal courant) après 3s d'attente
+            3. Transmet le cancel_event via threading.local au dispatch
+            4. Classemnt du résultat : canceled, preempted, succès ou exception
+            5. Nettoyage dans le finally
+        """
         request = goal_handle.request
         action = request.action.lower().strip()
         channel = self.channel_for_action(action)
@@ -323,8 +392,8 @@ class RobotBridge(Node):
         }
 
         with state["lock"]:
-            # The Goal may have been preempted between acceptance and
-            # the beginning of this execute callback.
+            # Le goal peut avoir été préempté entre l'acceptation et le début
+            # de son exécution
             if mode == EXCLUSIVE:
                 state["exclusive_pending"] = False
 
@@ -335,6 +404,8 @@ class RobotBridge(Node):
             if mode == EXCLUSIVE:
                 state["exclusive_goal"] = goal_id
 
+        # threading.local est partagé par tous les goals du thread : on
+        # sauvegarde/restaure l'Event précédent
         previous_event = getattr(
             self._goal_context, "cancel_event", None
         )
@@ -360,7 +431,7 @@ class RobotBridge(Node):
                             channel}] a preempted goal did not stop within 3 seconds"
                     )
 
-            self.get_logger().info(
+            self.get_logger().debug(
                 f"[ACTION:{channel}] Executing {action} (mode={mode})"
             )
 
@@ -409,7 +480,7 @@ class RobotBridge(Node):
 
                 record["done"].set()
 
-                self.get_logger().info(
+                self.get_logger().debug(
                     f"[ACTION:{channel}] Goal {goal_id.hex()[:8]} released. "
                     f"active_goals={len(state['goals'])}, "
                     f"exclusive_goal={state['exclusive_goal']}, "
@@ -433,6 +504,10 @@ class RobotBridge(Node):
         self._after_cmd(msg)
 
     def dispatch(self, req):
+        """
+            Action -> do_* de la sous-classe.
+            Lève ValueError si action inconnue.
+        """
         action = req.action.lower().strip()
 
         if action == "speak":
@@ -452,36 +527,51 @@ class RobotBridge(Node):
     # Public adapter interface
     # ------------------------------------------------------------------
 
-    def connect(self):
-        raise NotImplementedError
+    @abstractmethod
+    def connect(self): ...
 
-    def disconnect(self):
-        pass
+    @abstractmethod
+    def disconnect(self): ...
 
     def interrupt(self, channel: str):
         """Physically interrupt the specified resource channel."""
         pass
 
     def _after_cmd(self, msg):
+        """
+            Hook après chaque commande, utile pour Pepper qui réactive
+            AutonomousLife après chaque commande
+        """
         pass
 
+    @abstractmethod
     def do_speak(self, msg: ExecuteCommand.Goal):
         raise NotImplementedError
 
+    @abstractmethod
     def do_move(self, msg: ExecuteCommand.Goal):
         raise NotImplementedError
 
+    @abstractmethod
     def do_display(self, msg: ExecuteCommand.Goal):
         raise NotImplementedError
 
     def do_stiffness(self, msg: ExecuteCommand.Goal, stiff: bool):
+        """
+            Relax/stiffen : implémentation par défaut log not supported en
+            warning
+        """
         label = "stiffen" if stiff else "relax"
-        self.get_logger().info(
+        self.get_logger().warning(
             f"[{self.get_name()}] '{label}' not supported — skipped."
         )
 
     def do_volume(self, msg: ExecuteCommand.Goal):
-        self.get_logger().info(
+        """
+            Volume entre 0.0 et 1.0, implémentation par défaut, log not
+            supported en warning
+        """
+        self.get_logger().warning(
             f"[{self.get_name()}] 'volume' not supported — skipped."
         )
 

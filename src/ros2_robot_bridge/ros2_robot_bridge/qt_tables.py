@@ -683,3 +683,27 @@ QT_EMOTION_MAP = {
     "afraid":   "afraid",
     "shy":      "shy",
 }
+
+# Same walk names as NaoBridge.WALK_CMDS (used by the WOZ joystick + buttons).
+# QTrobot has no locomotion: recognized so we can cleanly skip instead of
+# failing on a bogus "QT/walk_forward" gesture.
+WALK_CMDS = {
+    "walk_forward", "walk_backward", "walk_left", "walk_right",
+    "turn_left", "turn_right", "stop",
+}
+
+# Rough TTS duration estimate (chars/second). The QTrobot interface gives no
+# end-of-speech feedback, so blocking speech waits this long, interruptibly.
+SPEECH_CHARS_PER_SEC = 15.0
+
+# NAO joint names → QTrobot joint names
+_NAO_TO_QT_JOINT = {  # Inutilisé
+    "LShoulderPitch": "LeftShoulderPitch",
+    "LShoulderRoll":  "LeftShoulderRoll",
+    "LElbowRoll":     "LeftElbowRoll",
+    "LElbowYaw":      "LeftElbowYaw",
+    "RShoulderPitch": "RightShoulderPitch",
+    "RShoulderRoll":  "RightShoulderRoll",
+    "RElbowRoll":     "RightElbowRoll",
+    "RElbowYaw":      "RightElbowYaw",
+}

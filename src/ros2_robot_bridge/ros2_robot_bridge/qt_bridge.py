@@ -10,10 +10,9 @@ import time
 
 from ros2_robot_bridge.action import ExecuteCommand
 from ros2_robot_bridge.base_bridge import RobotBridge, EXCLUSIVE
-from ros2_robot_bridge.qt_motion_tables import (QT_TOPICS, QT_JOINT_TOPICS,
-                                                QT_JOINT_ORDER, QT_MOTION_MAP,
-                                                QT_CUSTOM_GESTURES,
-                                                QT_EMOTION_MAP)
+from ros2_robot_bridge.qt_tables import (
+    QT_TOPICS, QT_JOINT_TOPICS, QT_JOINT_ORDER, QT_MOTION_MAP,
+    QT_CUSTOM_GESTURES, QT_EMOTION_MAP, WALK_CMDS, SPEECH_CHARS_PER_SEC)
 from ros2_robot_bridge.qt_sensor import QTSensor
 
 try:
@@ -23,21 +22,8 @@ except ImportError:
     _HAS_ROSLIBPY = False
 
 
-# Same walk names as NaoBridge.WALK_CMDS (used by the WOZ joystick + buttons).
-# QTrobot has no locomotion: recognized so we can cleanly skip instead of
-# failing on a bogus "QT/walk_forward" gesture.
-WALK_CMDS = {
-    "walk_forward", "walk_backward", "walk_left", "walk_right",
-    "turn_left", "turn_right", "stop",
-}
-
-# Rough TTS duration estimate (chars/second). The QTrobot interface gives no
-# end-of-speech feedback, so blocking speech waits this long, interruptibly.
-SPEECH_CHARS_PER_SEC = 15.0
-
-
 class QTBridge(RobotBridge):
-    """QTrobot bridge adapter: roslibpy WebSocket → QTrobot ROS1 topics/services."""
+    """QTrobot bridge adapter: roslibpy WebSocket → QTrobot ROS1 topics/services"""
 
     SUPPORTED_TYPES = ("qtrobot",)
 
@@ -145,7 +131,7 @@ class QTBridge(RobotBridge):
                 topic_list = list(result)
                 type_list = []
             cmd_topics = list(QT_JOINT_TOPICS.values())
-            self.get_logger().info(
+            self.get_logger().debug(
                 "[QtBridge] Available topics:\n" +
                 "\n".join(f"  {t}" for t in sorted(topic_list))
             )
@@ -160,7 +146,7 @@ class QTBridge(RobotBridge):
             except (KeyError, TypeError):
                 svc_list = list(result)
             qt_svcs = [s for s in sorted(svc_list) if "qt" in s.lower()]
-            self.get_logger().info(
+            self.get_logger().debug(
                 "[QtBridge] QT services:\n" +
                 "\n".join(f"  {s}" for s in qt_svcs)
             )
@@ -191,7 +177,7 @@ class QTBridge(RobotBridge):
 
         # Log available gestures at startup
         def _log_gestures(result):
-            self.get_logger().info(
+            self.get_logger().debug(
                 f"[QtBridge] Gesture list response: {result}")
         try:
             svc = roslibpy.Service(
@@ -209,7 +195,7 @@ class QTBridge(RobotBridge):
             )
             home_svc.call(
                 roslibpy.ServiceRequest(),
-                lambda r: self.get_logger().info(
+                lambda r: self.get_logger().debug(
                     f"[QtBridge] motors/home: {r}"),
                 lambda e: self.get_logger().warning(
                     f"[QtBridge] motors/home error: {e}"),
@@ -227,7 +213,7 @@ class QTBridge(RobotBridge):
                 )
                 t.advertise()
                 self._pubs[key] = t
-                self.get_logger().info(
+                self.get_logger().debug(
                     f"[QtBridge] pre-advertised {topic_name}")
 
         if self._sensor is not None:
@@ -303,18 +289,6 @@ class QTBridge(RobotBridge):
             "data": data,
         }))
 
-    # NAO joint names → QTrobot joint names
-    _NAO_TO_QT_JOINT = {
-        "LShoulderPitch": "LeftShoulderPitch",
-        "LShoulderRoll":  "LeftShoulderRoll",
-        "LElbowRoll":     "LeftElbowRoll",
-        "LElbowYaw":      "LeftElbowYaw",
-        "RShoulderPitch": "RightShoulderPitch",
-        "RShoulderRoll":  "RightShoulderRoll",
-        "RElbowRoll":     "RightElbowRoll",
-        "RElbowYaw":      "RightElbowYaw",
-    }
-
     def _cancel(self):
         """Event d'annulation du goal en cours (posé par base_bridge, propre au thread)."""
         return self._get_cancel_event() or threading.Event()
@@ -339,10 +313,6 @@ class QTBridge(RobotBridge):
             ) is not None:
                 self._tts_lang = lang
 
-        if not self.connected:
-            self.get_logger().warning(
-                "[QtBridge][DRY-RUN] speak (not connected)")
-            return
         try:
             self._pub_ros1("speech", {"data": msg.text})
         except Exception as exc:
@@ -352,9 +322,9 @@ class QTBridge(RobotBridge):
 
         # Estimate duration since QT provides no TTS completion feedback
         duration = max(1.0, len(msg.text) / SPEECH_CHARS_PER_SEC)
-        self.get_logger().info(
+        self.get_logger().debug(
             f"[QtBridge] speak: estimated {duration:.2f}s for {len(msg.text)} chars")
-        if cancel.wait(duration):
+        if self.connected and cancel.wait(duration):
             # Preempted / cancelled → stop TTS
             self._safe_pub("speech", {"data": ""})
 
@@ -363,7 +333,8 @@ class QTBridge(RobotBridge):
     # ------------------------------------------------------------------
 
     def _do_joint_control(self, spec, speed):
-        """Parse 'Joint:angle,…' spec (degrees) and dispatch to the joint group topics."""
+        """Parse 'Joint:angle,…' spec (radians, converted to degrees) and dispatch
+        to the joint group topics."""
         head_joints, head_angles = [], []
         left_joints, left_angles = [], []
         right_joints, right_angles = [], []
@@ -399,7 +370,7 @@ class QTBridge(RobotBridge):
             ("right", right_joints, right_angles),
         ]:
             if joints:
-                self.get_logger().info(
+                self.get_logger().debug(
                     f"[QtBridge] joint → {topic_key}: {
                         dict(zip(joints, angles))}"
                 )
@@ -449,7 +420,7 @@ class QTBridge(RobotBridge):
 
         # QTrobot has no locomotion — skip cleanly (same names as the NAO bridge).
         if raw.lower() in WALK_CMDS:
-            self.get_logger().info(
+            self.get_logger().debug(
                 f"[QtBridge] move: '{
                     raw}' — QTrobot has no locomotion, skipped.")
             return
@@ -470,7 +441,7 @@ class QTBridge(RobotBridge):
         if raw.lower() in QT_MOTION_MAP:
             qt_name = QT_MOTION_MAP[raw.lower()]
             if qt_name is None:
-                self.get_logger().info(
+                self.get_logger().debug(
                     f"[QtBridge] move: '{
                         raw}' has no QTrobot equivalent — skipped."
                 )
@@ -521,7 +492,7 @@ class QTBridge(RobotBridge):
         cancel = self._cancel()
 
         if msg.led_name:
-            self.get_logger().info(
+            self.get_logger().warning(
                 f"[QtBridge] display led '{msg.led_name}' color='{msg.color}' "
                 "— not supported on QTrobot, skipped."
             )
@@ -553,7 +524,8 @@ class QTBridge(RobotBridge):
                         f"unknown emotion '{emotion_key}'. Valid: {valid}")
                 emotion_path = f"QT/{QT_EMOTION_MAP[emotion_key]}"
             duration_ms = msg.duration_ms
-            self.get_logger().info(
+            # Le détail (payload complet) est déjà dans la ligne INFO de _on_goal
+            self.get_logger().debug(
                 f"[QtBridge] display emotion: {emotion_path}"
                 + (f" for {duration_ms}ms" if duration_ms > 0 else "")
             )
@@ -587,7 +559,7 @@ class QTBridge(RobotBridge):
             "/qt_robot/emotion/stop", "std_srvs/Trigger", {},
             label="emotion stop",
         )
-        self.get_logger().info("[QtBridge] emotion stopped.")
+        self.get_logger().debug("[QtBridge] emotion stopped.")
 
     # ------------------------------------------------------------------
     # volume
@@ -621,7 +593,7 @@ class QTBridge(RobotBridge):
 
     def interrupt(self, channel: str):
         """Arrête réellement le robot sur ce canal (best-effort, ne lève jamais)."""
-        self.get_logger().info(f"[QtBridge] interrupt '{channel}'")
+        self.get_logger().debug(f"[QtBridge] interrupt '{channel}'")
         if channel == "speech":
             # Empty text: stops the current TTS
             self._safe_pub("speech", {"data": ""})

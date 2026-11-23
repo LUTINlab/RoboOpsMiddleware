@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-woz_node.py — Wizard-of-Oz web interface with multi-robot support.
+    woz_node.py — interface web Wizard-of-Oz avec support multi-robot.
 
-Each connected robot gets its own WOZ session at /r/<rid>/.
-The /robots page lets the operator add and disconnect robots.
-Commands are executed through RobotBridge sub-classes
+    Chaque robot connecté reçoit sa propre session WOZ de chemin /r/<rid>.
+    La page /robots permets de (dé)connecté des robots depuis l'interface web.
+    Les commandes sont exécutés par les sous classes de RobotBridge.
 """
 import math
 import os
@@ -12,14 +12,12 @@ import re
 import socket
 import tempfile
 import threading
-import time
 
 import rclpy
 from rclpy.node import Node
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.callback_groups import ReentrantCallbackGroup
 from action_msgs.msg import GoalStatus
-from std_msgs.msg import String as _RosString
 from functools import partial
 from ros2_robot_bridge.base_bridge import (
     RobotBridge, ACTION_CHANNELS,
@@ -31,42 +29,22 @@ from ros2_robot_bridge.action import ExecuteCommand
 from rclpy.action import ActionClient
 
 try:
-    from rclpy.parameter import Parameter, ParameterDescriptor, ParameterType
+    from rclpy.parameter import Parameter
     _HAS_MSG = True
 except ImportError:
     _HAS_MSG = False
 
 try:
-    from flask import Flask, jsonify, render_template, request, redirect, session as flask_session
+    from flask import (Flask, jsonify, render_template,
+                       request, redirect, session as flask_session)
     _HAS_FLASK = True
 except ImportError:
     _HAS_FLASK = False
 
 import ros2_robot_bridge.woz_states as _s  # noqa: E402
-from ros2_robot_bridge.msg import RobotCmd
 from ros2_robot_bridge.robot_discovery import RobotDiscovery  # noqa: E402
-from ros2_robot_bridge.nao_behavior_tables import (  # noqa: E402
-    BEHAVIORS as _NAO_BEHAVIORS,
-    QT_TO_NAO_BEHAVIOR as _QT_TO_NAO_BEHAVIOR,
-    QT_TO_NAO_MOTION as _QT_TO_NAO_MOTION,
-    GESTURES as _NAO_GESTURES,
-    BEHAVIOR_FALLBACKS as _BEHAVIOR_FALLBACKS,
-)
-try:
-    from ros2_robot_bridge.qt_bridge import (  # noqa: E402
-        QT_MOTION_MAP as _QT_MOTION_MAP,
-        QT_TOPICS as _QT_TOPICS,
-        QT_EMOTION_MAP as _QT_EMOTION_MAP,
-        QT_CUSTOM_GESTURES as _QT_CUSTOM_GESTURES,
-        QT_JOINT_TOPICS as _QT_JOINT_TOPICS,
-        QT_JOINT_ORDER as _QT_JOINT_ORDER,
-    )
-    _HAS_QT_MAPS = True
-except ImportError:
-    _HAS_QT_MAPS = False
 
-# ── Whisper (lazy) ────────────────────────────────────────────────────────────
-
+# Whisper (lazy)
 _whisper_model = None
 _whisper_lock = threading.Lock()
 
@@ -88,7 +66,9 @@ def _get_whisper():
 
 
 try:
-    from ament_index_python.packages import get_package_share_directory as _gpsd
+    from ament_index_python.packages import (
+        get_package_share_directory as _gpsd)
+
     _share = _gpsd('ros2_robot_bridge')
     _TEMPLATE_DIR = os.path.join(_share, 'woz_templates')
     _STATIC_DIR = os.path.join(_share, 'woz_static')
@@ -97,66 +77,14 @@ except Exception:
     _STATIC_DIR = None
 
 # Mode d'exécution des commandes manuelles (boutons WOZ, joystick, états).
-#   PARALLEL : tout se lance en même temps (comportement de l'ancien topic) ;
-#              rejeté tant qu'un programme (EXCLUSIVE) tient le canal concerné
-#   PREEMPT  : la dernière commande remplace celle en cours sur le même canal,
-#              y compris le bloc en cours d'un programme
-# (la politique s'applique par canal : speech, motion, display)
+#   PARALLEL  : tout se lance en même temps (comportement de l'ancien topic) ;
+#               rejeté tant qu'un programme (EXCLUSIVE) tient le canal
+#   PREEMPT   : la dernière commande remplace celle en cours sur le même canal,
+#               y compris le bloc en cours d'un programme
+#   EXCLUSIVE : tant que la commande courante n'est pas annulée ou terminée,
+#               les autres sont rejetées
 # Les programmes à blocs utilisent toujours EXCLUSIVE + attente du résultat.
 DEFAULT_MODE = PARALLEL
-
-# ── Per-robot session constants ──────────────────────────────────────────────────
-
-_SESSION_POSTURES = {
-    'stand': 'Stand', 'standinit': 'StandInit', 'standzero': 'StandZero',
-    'sit': 'Sit', 'sitrelax': 'SitRelax', 'crouch': 'Crouch',
-    'lyingback': 'LyingBack', 'lyingbelly': 'LyingBelly',
-}
-
-_SESSION_WALK = {
-    'walk_forward':  (1.0,   0.0,  0.0),
-    'walk_backward': (-1.0,  0.0,  0.0),
-    'walk_left':     (0.0,   0.5,  0.0),
-    'walk_right':    (0.0,  -0.5,  0.0),
-    'turn_left':     (0.0,   0.0,  1.0),
-    'turn_right':    (0.0,   0.0, -1.0),
-    'stop':          (0.0,   0.0,  0.0),
-}
-
-_SESSION_EMOTIONS = {
-    'happy':     (1.0, 1.0, 0.0),
-    'sad':       (0.0, 0.0, 1.0),
-    'angry':     (1.0, 0.0, 0.0),
-    'neutral':   (1.0, 1.0, 1.0),
-    'surprised': (0.0, 1.0, 1.0),
-    'scared':    (0.5, 0.0, 0.5),
-    'excited':   (1.0, 0.5, 0.0),
-}
-
-_SESSION_LANG = {
-    'fr': 'French', 'fr-FR': 'French',
-    'en': 'English', 'en-US': 'English', 'en-GB': 'English',
-    'de': 'German',  'de-DE': 'German',
-    'es': 'Spanish', 'es-ES': 'Spanish',
-    'it': 'Italian', 'it-IT': 'Italian',
-    'ja': 'Japanese', 'ja-JP': 'Japanese',
-    'zh': 'Chinese', 'zh-CN': 'Chinese',
-}
-
-_SESSION_LED_GROUPS = {
-    'eyes': 'FaceLeds', 'left_eye': 'LeftFaceLeds', 'right_eye': 'RightFaceLeds',
-    'ears': 'EarLeds', 'left_ear': 'LeftEarLeds', 'right_ear': 'RightEarLeds',
-    'chest': 'ChestLeds', 'feet': 'FeetLeds', 'head': 'BrainLeds',
-    'shoulder': 'ShoulderLeds', 'left_shoulder': 'LeftShoulderLeds',
-    'right_shoulder': 'RightShoulderLeds', 'all': 'AllLeds',
-}
-
-_SESSION_NAMED_COLORS = {
-    'red': 0xFF0000, 'green': 0x00FF00, 'blue': 0x0000FF,
-    'white': 0xFFFFFF, 'yellow': 0xFFFF00, 'cyan': 0x00FFFF,
-    'magenta': 0xFF00FF, 'orange': 0xFF8000, 'purple': 0x800080,
-    'pink': 0xFF69B4, 'off': 0x000000,
-}
 
 _STRIP_RE = re.compile(r'#[A-Z0-9]+#|\\sel=[^\\]+\\')
 
@@ -177,38 +105,86 @@ HEAD_PITCH_DOWN_MAX = 15.0
 
 
 class RobotSession:
-    def __init__(self, rid: int, bridge: RobotBridge, language: str, action_client: ActionClient):
+    """Session WOZ associée à un robot connecté.
+
+    Regroupe tout ce qui est propre à UN robot :
+    - bridge : l'adaptateur ROS2 vers NaoQi (NaoBridge) ou ROS1 (QTBridge),
+               sert à piloter le robot. 
+    - action_client : le client de l'action ROS2 /<ns>/execute_command tout ce
+                      que l'interface WOZ déclenche passe par un goal sur cette
+                      action, de même que le controle des robots par CLI ros2
+    - state machine : la machine à état de la session, pilotée par les routes
+                      Flask
+    - programmes "en blocs" : séquence d'action construite dans l'interface WOZ
+                            exécuté dans un thread dédié, chaque bloc devenant
+                            un goal EXCLUSIVE (bloquant)
+
+
+    WozNode en crée une par robot connexté, (clé: "rid"), et les routes Flask
+    "/r/<rid>/..." y accèdent.
+
+    """
+
+    def __init__(self, rid: int, bridge: RobotBridge, language: str,
+                 action_client: ActionClient):
+
+        # Identifiant de session
         self.rid = rid
         self.bridge = bridge
+
+        # Déduit du type de bridge, sert pour les tables de gestes, de led et
+        # les topics des sensors
         self.robot_type = "qtrobot" if isinstance(bridge, QTBridge) else "nao"
+
+        # Langue parlée par défaut, fixée une fois à la création, puis passé à
+        # chaque goal 'speak'
         self.language = language
+
+        # Client ActionClient vers /<robot_type>_<rid>/execute_command,
         self.action_client = action_client
 
-        # Woz related info
+        # Information pour l'utilisation en situation d'expérience médicale,
+        # remplace child_name et adult_name dans les textes des behaviors
         self.child_name = ''
         self.adult_name = ''
+
+        # État de départ de la state machine, 'end' est terminal
         self.state = 'begin'
-        self.auto_timer = None
-        self._sm_lock = threading.Lock()
+        self.auto_timer = None  # timer d'une transition automatique
+        self._sm_lock = threading.Lock()  # protège 'state'
+
+        # Programme "en bloc": _prog_stop est SET quand aucun programme ne
+        # tourne, clear au lancement, set à nouveau à la fin, ou à l'arrêt
+        # demandé
         self._prog_stop = threading.Event()
         self._prog_stop.set()  # not running initially
         self._prog_thread = None
-        # goals bloquants (wait=True) en cours : ressource -> ClientGoalHandle, pour pouvoir les annuler
+
+        # Handle du goal bloquant (EXCLUSIVE) en cours
         self._cur_lock = threading.Lock()
         self._current = {}
+
+        # État de connexion vu par l'UI
         self.connected = False
         self.connecting = True
         self.error = ''
         self._closed = False
 
     def connect(self):
+        """
+            Connexion au robot (bloquante), met à jour les états de connexion
+            pour l'UI
+        """
+
         self.connecting = True
         self.connected = False
         self.error = ''
 
         try:
+            # Bloque jusqu'à l'établissement de la connexion
+            # (NAOqi ou rosbridge)
             self.bridge.connect()
-            if self._closed:
+            if self._closed:    # déconnexion demandée pdt la connexion
                 self.bridge.disconnect()
                 return
             self.connected = self.bridge.connected
@@ -226,10 +202,14 @@ class RobotSession:
             self.connecting = False
 
     def connect_async(self):
+        """Lance connect() dans un thread, ne bloque pas la route Flask"""
+
         self.connecting = True
         threading.Thread(target=self.connect, daemon=True).start()
 
     def disconnect(self):
+        """Déconnexion définitive : timer + programme annulés, bridge fermé"""
+
         self._closed = True
         self.connected = False
         if self.auto_timer:
@@ -241,6 +221,11 @@ class RobotSession:
 
     @staticmethod
     def _build_goal(action: str, kwargs: dict):
+        """
+            kwargs interface Woz -> goal ExecuteCommand rempli selon l'action
+            Renvoie none si l'action est inconnue
+        """
+
         goal = ExecuteCommand.Goal()
         goal.action = action
 
@@ -272,13 +257,18 @@ class RobotSession:
     def exec_cmd(self, action: str, *, mode: int = DEFAULT_MODE,
                  wait: bool = False, stop: 'threading.Event | None' = None,
                  timeout: float = 120.0, **kwargs):
-        """Envoie une commande au canal du robot qui la gère.
-
-        mode : PARALLEL / PREEMPT / EXCLUSIVE (politique côté bridge).
-        wait : True  → bloque jusqu'au résultat et lève si rejeté / échoué / annulé.
-               False → fire-and-forget ; rejets et échecs sont seulement loggés.
-        stop : Event optionnel ; s'il est posé pendant l'attente, le goal est annulé.
         """
+            Envoie une commande au bridge du robot visé.
+
+            mode : PARALLEL / PREEMPT / EXCLUSIVE (politique côté bridge).
+            wait : True  → bloque jusqu'au résultat et lève si rejeté / échoué 
+                   / annulé.
+                   False → fire-and-forget ; rejets et échecs sont seulement
+                   loggés.
+            stop : Event optionnel ; s'il est posé pendant l'attente, le goal 
+                   est annulé.
+        """
+
         goal = self._build_goal(action, kwargs)
         if goal is None:
             self.bridge.log_warning(f'[WOZ] Unknown command: {action}')
@@ -339,7 +329,8 @@ class RobotSession:
             return
         if not handle.accepted:
             self.bridge.log_warning(
-                f"[WOZ] Robot {self.rid} '{action}' rejetée (canal '{channel}' occupé ou inactif)")
+                f"[WOZ] Robot {self.rid} '{action}' rejetée (canal '{channel}'\
+                        occupé ou inactif)")
             return
         handle.get_result_async().add_done_callback(
             partial(self._on_goal_result, action))
@@ -354,7 +345,10 @@ class RobotSession:
         res = wrapped.result
         if res.success:
             return
-        if wrapped.status == GoalStatus.STATUS_CANCELED or 'préempt' in res.message:
+        if (wrapped.status == GoalStatus.STATUS_CANCELED
+                or 'preempt' in res.message
+                or 'cancel' in res.message
+                or 'préempt' in res.message):
             self.bridge.log_info(f"[WOZ] Robot {self.rid} '{
                                  action}' interrompue: {res.message}")
         else:
@@ -362,6 +356,11 @@ class RobotSession:
                                     action}' échouée: {res.message}")
 
     def _wait_future(self, future, timeout=None):
+        """
+            Attend un ROS Future avec un threading Event, lève TimeoutError en
+            en cas de dépassement
+        """
+
         event = threading.Event()
         future.add_done_callback(lambda _: event.set())
 
@@ -371,6 +370,7 @@ class RobotSession:
         return future.result()
 
     def _cancel_blocking_goals(self):
+        """Annule les goals bloquants en cours """
         with self._cur_lock:
             handles = list(self._current.values())
         for h in handles:
@@ -380,6 +380,7 @@ class RobotSession:
                 pass
 
     def destroy_client(self):
+        """Détruit l'ActionClient, à appeler avant remove_node(bridge)"""
         try:
             self.action_client.destroy()
         except Exception:
@@ -388,21 +389,32 @@ class RobotSession:
     # State machine
 
     def on_button(self, button_name: str):
+        """
+            Bouton WOZ de l'état courant : annule le timer auto en attente,
+            change d'état, (le wizard reste maitre des transitions
+        """
+
         if self.auto_timer:
             self.auto_timer.cancel()
         self.enter_state(button_name)
 
     def enter_state(self, state_name: str):
+        """
+            Change d'état, exécute son comportement, puis programme la première
+            transition 'time' rencontrée
+        """
+
         with self._sm_lock:
             self.state = state_name
 
-        if state_name == 'end':
+        if state_name == 'end':  # État terminal, plus rien à faire
             return
         if state_name not in _s.states:
             self.bridge.log_warning(
                 f'[WOZ] Session {self.rid} unknown state: {state_name}')
             return
 
+        # Table woz_states : state -> (behavior dict, liste de triggers)
         behavior, triggers = _s.states[state_name]
         self.bridge.log_info(f'[WOZ] Session {self.rid} → {state_name}')
 
@@ -414,7 +426,7 @@ class RobotSession:
                     f'[WOZ] Session {self.rid} état {state_name}: {exc}')
 
         for trig in triggers:
-            if trig[0] == 'time':
+            if trig[0] == 'time':  # Le premier trigger time gagne
                 if self.auto_timer:
                     self.auto_timer.cancel()
                 self.auto_timer = threading.Timer(
@@ -471,6 +483,12 @@ class RobotSession:
     # Block program execution
 
     def run_program(self, program: list):
+        """
+            Joue une séquence de blocs dans un thread dédié (non bloquant pour
+            Flask). Un seul programme à la fois : le précédent est stoppé, puis
+            attendu avant de lancer le nouveau
+        """
+
         # annule le programme précédent (et son goal EXCLUSIVE)
         self.stop_program()
         previous = self._prog_thread
@@ -484,12 +502,15 @@ class RobotSession:
                     previous.join(timeout=5.0)
                 self._exec_blocks(program, stop)
             finally:
-                stop.set()  # signal done only from top level
+                stop.set()  # signal uniquement depuis l'interface web
 
         self._prog_thread = threading.Thread(target=_run, daemon=True)
         self._prog_thread.start()
 
     def stop_program(self):
+        """
+            Demande l'arrêt du programme (Event + annulation goals bloquants).
+        """
         self._prog_stop.set()
         self._cancel_blocking_goals()     # interrompt réellement le robot
 
@@ -498,14 +519,20 @@ class RobotSession:
         return not self._prog_stop.is_set()
 
     def _exec_blocks(self, blocks: list, stop: threading.Event):
+        """
+            Exécute récursivement une liste de blocs jusqu'à stop ou fin
+            Arrêt effectif uniquement aux "frontières" des blocs (stop.is_set
+            vérifié en tête de boucle, pendant les wait/repeat ou à
+            l'annulation du goal courant)
+        """
         import random
 
         def cmd(**kw):
-            # Programme : chaque appel est EXCLUSIVE et bloquant → ordre garanti
+            # Chaque appel est EXCLUSIVE et bloquant → ordre garanti
             self.exec_cmd(mode=EXCLUSIVE, wait=True, stop=stop, **kw)
 
         for block in blocks:
-            if stop.is_set():
+            if stop.is_set():   # Annulation demandée
                 return
 
             block_type = block.get('type', '')
@@ -578,11 +605,25 @@ class RobotSession:
 
 
 class WozNode(Node):
+    """
+        Noeud ROS2 hébergeant l'interface web Wizard-of-Oz
+
+        Crée une RobotSession par robot connecté, et ajoutes les bridges au 
+        MultiThreadedExecutor.
+        Sert l'interface WOZ (Flask, HTTPS si pyopenssl est présent) dans un
+        thread daemon.
+        lance la découverte réseau des robots et load faster-whisper (plus ou
+        moins cassé)
+
+        Le noeud lui même n'exécute aucun callback bloquant, tout le travail
+        est dans les bridges et les threads
+    """
 
     def __init__(self, executor):
         import sys
         import av
         import faster_whisper
+
         super().__init__('woz_node')
         self.get_logger().info(
             f"[WOZ] python={sys.executable} av={
@@ -592,8 +633,11 @@ class WozNode(Node):
         self.declare_parameter('woz_host', '0.0.0.0')
         self.declare_parameter('woz_port', 5555)
         self.declare_parameter('language', 'fr-FR')
+
+        # Robots ajoutés au lancement, passé en argument de ros2 launch ...
         self.declare_parameter('naoqi_hosts', Parameter.Type.STRING_ARRAY)
         self.declare_parameter('qt_hosts', Parameter.Type.STRING_ARRAY)
+
         self.declare_parameter('sensors', False)
         self.declare_parameter('sound_sensitivity', 0.5)
 
@@ -615,6 +659,8 @@ class WozNode(Node):
             'naoqi_hosts', empty('naoqi_hosts')).value
         qt_hosts = self.get_parameter_or('qt_hosts', empty('qt_hosts')).value
 
+        # Robots passés en arguments : ajouts immédiat, connexion non bloquante
+        # lancées en async
         for host in nao_hosts:
             self.add_robot(host, 'nao')
         for host in qt_hosts:
@@ -626,7 +672,7 @@ class WozNode(Node):
         if not _HAS_FLASK:
             self.get_logger().error(
                 '[WOZ] flask not installed — pip install flask')
-            return
+            return      # Le noeud ROS reste vivant, CLI toujours possible
 
         host = self.get_parameter('woz_host').value
         port = self.get_parameter('woz_port').value
@@ -642,16 +688,19 @@ class WozNode(Node):
             f'[WOZ] Web interface → https://{display_host}:{port}')
 
     def destroy_node(self):
+        """
+            Déconnexion de tous les robots, stop la discovery
+        """
         with self._robots_lock:
-            sessions = list(self._robots.values())
+            rids = list(self._robots.values())
             self._robots.clear()
 
-        for s in sessions:
+        for rid in rids:
             try:
-                s.disconnect()
+                self.remove_robot(rid)
             except Exception as exc:
                 self.get_logger().warning(
-                    f'[WOZ] Erreur à la déconnexion du robot {s.rid}: {exc}'
+                    f'[WOZ] Erreur à la déconnexion du robot {rid}: {exc}'
                 )
         stop = getattr(self._discovery, 'stop', None)
         if callable(stop):
@@ -663,20 +712,37 @@ class WozNode(Node):
                 )
 
         super().destroy_node()
-    # ── Robot management ──────────────────────────────────────────────────────
+
+    # Robot management
 
     def add_robot(self, host: str, robot_type: str) -> int:
+        """
+            Crée et enregistre une session robot, lance la connexion en async
+            (non bloquant)
+            robot_type : 'nao' (ou 'pepper') -> NaoBridge,
+                         'qtrobot' -> QTBridge
+            Le namespace est déduit du dernier octet de l'IP
+        """
 
         with self._robots_lock:
             rid = self._next_rid
             self._next_rid += 1
+
         octet = host.split('.')[-1]
         ns = f"{robot_type}_{octet}"
+
+        # ActionClient sur woz_node
         action_client = ActionClient(
             self, ExecuteCommand, f"/{ns}/execute_command",
             callback_group=self._cb_group)
-        bridge = QTBridge(
-            rid, host, ns) if robot_type == "qtrobot" else NaoBridge(rid, host, ns, sensors=self._sensors_enabled, sound_sensitivity=self._sound_sensitivity)
+
+        if robot_type == "qtrobot":
+            bridge = QTBridge(rid, host, ns)
+        else:
+            bridge = NaoBridge(rid, host, ns, sensors=self._sensors_enabled,
+                               sound_sensitivity=self._sound_sensitivity)
+        # Bridge ajouté à l'executor avant connect_async, ses callbacks doivent
+        # tourner pendant la connexion
         self._executor.add_node(bridge)
         session = RobotSession(rid, bridge, self._lang,
                                action_client=action_client)
@@ -690,6 +756,9 @@ class WozNode(Node):
         return rid
 
     def remove_robot(self, rid: int):
+        """
+            Déconnecte proprement un robot : session, ActionClient, bridge.
+        """
         with self._robots_lock:
             session = self._robots.pop(rid, None)
         if session:
@@ -699,15 +768,23 @@ class WozNode(Node):
             session.bridge.destroy_node()
 
     def get_robot(self, rid: int) -> 'RobotSession | None':
+        """
+            Session d'un robot, ou None si rid inconnu
+        """
         return self._robots.get(rid)
 
     def all_robots(self) -> list:
         with self._robots_lock:
             return [s.as_dict() for s in self._robots.values()]
 
-    # ── Flask ─────────────────────────────────────────────────────────────────
+    # Flask
 
     def _run_flask(self, host, port):
+        """
+            Lance le serveur web dans un thread daemon.
+            Templates/statics pris dans le share du package (installé par
+            colcon).
+        """
         kwargs = {}
         if _TEMPLATE_DIR and os.path.isdir(_TEMPLATE_DIR):
             kwargs['template_folder'] = _TEMPLATE_DIR
@@ -729,11 +806,10 @@ class WozNode(Node):
                 use_reloader=False, ssl_context=ssl_ctx)
 
 
-# ── Flask routes ──────────────────────────────────────────────────────────────
+# Flask routes
 
 def _register_routes(app: 'Flask', node: WozNode):
-
-    # ── Robot list / management ───────────────────────────────────────────────
+    # Robot list / management
 
     @app.route('/')
     def index():

@@ -1,30 +1,30 @@
 #!/usr/bin/env python3
 """
-qt_sensor.py — Bridges QTrobot ROS1 sensor topics into ROS2 via roslibpy.
+qt_sensor.py - Publie les données des sensors de QT (topic ROS1) sur des topics
+ROS2 dans le namespace du robot, via roslibpy
 
-QTrobot runs ROS1 internally; its data is accessible through the rosbridge
-WebSocket server. This node subscribes to available topics via roslibpy and
-re-publishes them as standard ROS2 topics in the node namespace.
+Topics disponible sur ce robot (ROS1) :
+  /qt_robot/joints/state        sensor_msgs/JointState — position des
+                                articulations des bras et de la tête
+  /qt_robot/motors/states       (torque/temperature/error flags des moteurs)
 
-Available topics on this robot (from `rostopic list`):
-  /qt_robot/joints/state        sensor_msgs/JointState — arm/head joint positions
-  /qt_robot/motors/states       (motor torque / temperature / error flags)
+Ne sont pas disponibles :
+    head touch, battery, sonar
 
-Topics NOT available on this QTrobot firmware (subscriptions skipped):
-  head touch, battery, sonar — these topics do not exist on this robot.
+Topics de publication (relatif au namespace du robot, e.g. /qtrobot_1/...):
+  joint_states        sensor_msgs/JointState — position des articulations
+                                               (radians, ROS standard)
+  motor_states        std_msgs/String        — état des moteurs au format JSON
 
-Topics published (all relative to the node namespace, e.g. /qtrobot_1/...):
-  joint_states        sensor_msgs/JointState — joint positions (radians, ROS standard)
-  motor_states        std_msgs/String        — raw motor state JSON for diagnostics
-
-Parameters:
-  qt_host     string  "192.168.100.1"  — robot IP (same as qt_bridge.py)
-  qt_port     int     9090             — rosbridge WebSocket port
-  sensor_hz   float   10.0             — max rate for joint-state re-publish (0 = all)
+Paramètres :
+  qt_host     string  "192.168.100.1"  — IP du robot (comme qt_bridge.py)
+  qt_port     int     9090             — port du web socket rosbridge
+  sensor_hz   float   10.0             — max rate pour la publication des
+                                         données des sensors(0 = all)
 """
 import time
+import json
 
-import rclpy
 from ros2_robot_bridge.base_sensor import SensorBase
 from sensor_msgs.msg import JointState
 from std_msgs.msg import String
@@ -40,7 +40,13 @@ _QT_TOPIC_MOTORS = "/qt_robot/motors/states"
 
 
 class QTSensor(SensorBase):
-    """Re-publishes QTrobot ROS1 sensor topics as ROS2 topics via roslibpy."""
+    """
+        Re-publie les topics ROS1 des sensors du QTrobot ROS1 sur des topics
+        ROS2 via roslibpy.
+
+        Hérite de SensorBase, déclare seulement les topics de subscriptions et
+        de publication, et fait la traduction ROS1/ROS2.
+    """
 
     def __init__(self, node, sensor_hz=10.0, sensors=False):
         super().__init__(node)
@@ -98,5 +104,4 @@ class QTSensor(SensorBase):
         self._pub_joints.publish(js)
 
     def _on_motors(self, msg):
-        import json
         self._pub_motors.publish(String(data=json.dumps(msg)))

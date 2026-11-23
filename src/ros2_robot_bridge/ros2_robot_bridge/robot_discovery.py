@@ -2,7 +2,7 @@
 robot_discovery.py — Network discovery for NAO/Pepper/QT robots.
 
 Strategy:
-  1. mDNS/Bonjour (zeroconf) — passive, instant when robots broadcast.
+  1. mDNS/Bonjour (zeroconf) — passid, instant when robots broadcast.
   2. Port-scan fallback — scans the local /24 subnet for open NAOqi (9559)
      and QT (9090) ports. Runs once at startup and every SCAN_INTERVAL seconds.
 
@@ -11,12 +11,11 @@ Thread-safe; call start() once, read .robots at any time.
 import ipaddress
 import socket
 import threading
-import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 SCAN_INTERVAL = 60          # seconds between automatic subnet rescans
 _PROBE_TIMEOUT = 0.30       # seconds per host per port
-_MAX_WORKERS   = 128
+_MAX_WORKERS = 128
 
 _PORTS = [
     (9559, 'nao'),
@@ -37,7 +36,8 @@ def _local_ips() -> list[str]:
     ips: list[str] = []
     seen: set[str] = set()
     try:
-        out = subprocess.check_output(['ip', '-4', 'addr', 'show'], text=True, timeout=2)
+        out = subprocess.check_output(
+            ['ip', '-4', 'addr', 'show'], text=True, timeout=2)
         for ip in re.findall(r'inet (\d+\.\d+\.\d+\.\d+)', out):
             if not ip.startswith('127.') and ip not in seen:
                 seen.add(ip)
@@ -81,7 +81,8 @@ def _http_fetch(ip: str, port: int, timeout: float = 0.5) -> bytes:
     """Fetch the root HTTP page from ip:port; return raw response bytes or b''."""
     try:
         with socket.create_connection((ip, port), timeout=timeout) as s:
-            s.sendall(b'GET / HTTP/1.0\r\nHost: robot\r\nConnection: close\r\n\r\n')
+            s.sendall(
+                b'GET / HTTP/1.0\r\nHost: robot\r\nConnection: close\r\n\r\n')
             data = b''
             while True:
                 chunk = s.recv(4096)
@@ -143,7 +144,8 @@ def _detect_naoqi_type_and_version(ip: str, hostname: str) -> tuple[str, str]:
             robot_type = 'pepper' if b'pepper' in body else None
         m = re.search(rb'(\d+\.\d+\.\d+\.\d+)', http_data)
         if m:
-            version_label = _naoqi_version_label(robot_type or 'nao', m.group(1).decode())
+            version_label = _naoqi_version_label(
+                robot_type or 'nao', m.group(1).decode())
 
     # Last resort: read the NAOqi binary handshake — it embeds the robot name
     if robot_type is None:
@@ -179,7 +181,8 @@ def _scan_subnet(network: ipaddress.IPv4Network) -> list[dict]:
         for port, rtype in _PORTS
     ]
     with ThreadPoolExecutor(max_workers=_MAX_WORKERS) as ex:
-        futures = {ex.submit(_probe, ip, port, rtype): None for ip, port, rtype in tasks}
+        futures = {ex.submit(_probe, ip, port, rtype)
+                             : None for ip, port, rtype in tasks}
         for fut in as_completed(futures):
             r = fut.result()
             if r:
@@ -191,12 +194,12 @@ class RobotDiscovery:
     """Discover robots on the local network via mDNS and port scanning."""
 
     def __init__(self):
-        self._lock        = threading.Lock()
-        self._mdns: dict  = {}    # service_name → entry (from zeroconf)
-        self._scan: list  = []    # entries from last port scan
-        self._scanning    = False
-        self._zc          = None
-        self._stop_event  = threading.Event()
+        self._lock = threading.Lock()
+        self._mdns: dict = {}    # service_name → entry (from zeroconf)
+        self._scan: list = []    # entries from last port scan
+        self._scanning = False
+        self._zc = None
+        self._stop_event = threading.Event()
 
     # ── Lifecycle ─────────────────────────────────────────────────────────────
 

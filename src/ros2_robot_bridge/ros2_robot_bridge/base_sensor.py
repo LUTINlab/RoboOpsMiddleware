@@ -1,12 +1,17 @@
 # base_sensor.py
 
-class SensorBase:
-    """Récupère le Node ros2 du bridge pour publish les données de capteurs"""
+from abc import ABC, abstractmethod
+
+
+class SensorBase(ABC):
+    """
+        Récupère le Node ros2 du bridge pour publish les données de capteurs
+        Est étendue dans NaoSensor et QTSensor.
+    """
 
     def __init__(self, node):
         self._node = node
         self._log = node.get_logger()
-        self._timer = None
 
     def start(self, conn):
         self.stop()
@@ -21,8 +26,10 @@ class SensorBase:
         except Exception as exc:
             self._log.warning(f"[{type(self).__name__}] stop error: {exc}")
 
-    def _on_start(self, conn):
-        raise NotImplementedError
+    @abstractmethod
+    def _on_start(self, conn) -> None:
+        """Crée abonnements et publishers à la connexion"""
 
-    def _on_stop(self):
-        pass
+    @abstractmethod
+    def _on_stop(self) -> None:
+        """Désabonne et libère"""

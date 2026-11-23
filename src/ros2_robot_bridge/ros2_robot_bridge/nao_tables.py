@@ -1030,3 +1030,146 @@ BEHAVIOR_FALLBACKS = {
     "animations/Stand/Waiting/Vacuum_1":             "animations/Stand/Waiting/ScratchBack_1",
     "animations/Stand/Waiting/WalkInTheShit_1":      "animations/Stand/Waiting/FunnyDancer_1",
 }
+
+# ROS2 language code → NAOqi language name
+LANG_MAP = {
+    "fr-FR": "French", "fr": "French",
+    "en-US": "English", "en-GB": "English", "en": "English",
+    "de-DE": "German", "de": "German",
+    "es-ES": "Spanish", "es": "Spanish",
+    "it-IT": "Italian", "it": "Italian",
+    "ja-JP": "Japanese", "zh-CN": "Chinese",
+}
+
+# Emotion → RGB for eye LEDs (r, g, b) in 0.0–1.0
+EMOTION_LEDS = {
+    "happy":     (1.0, 1.0, 0.0),
+    "sad":       (0.0, 0.0, 1.0),
+    "angry":     (1.0, 0.0, 0.0),
+    "neutral":   (1.0, 1.0, 1.0),
+    "surprised": (0.0, 1.0, 1.0),
+    "scared":    (0.5, 0.0, 0.5),
+    "excited":   (1.0, 0.5, 0.0),
+}
+
+# Universal LED group name → NAOqi ALLeds group name
+LED_GROUPS_NAO = {
+    "eyes":       "FaceLeds",
+    "left_eye":   "LeftFaceLeds",
+    "right_eye":  "RightFaceLeds",
+    "ears":       "EarLeds",
+    "left_ear":   "LeftEarLeds",
+    "right_ear":  "RightEarLeds",
+    "chest":      "ChestLeds",
+    "feet":       "FeetLeds",
+    "left_foot":  "LeftFootLeds",
+    "right_foot": "RightFootLeds",
+    "head":       "BrainLeds",
+    "all":        "AllLeds",
+}
+
+# Pepper variant: eyes + shoulders only (no ears/feet/brain)
+LED_GROUPS_PEPPER = {
+    "eyes":          "FaceLeds",
+    "left_eye":      "LeftFaceLeds",
+    "right_eye":     "RightFaceLeds",
+    "chest":         "ChestLeds",
+    "shoulder":      "ShoulderLeds",
+    "left_shoulder": "LeftShoulderLeds",
+    "right_shoulder": "RightShoulderLeds",
+    "all":           "AllLeds",
+}
+
+LED_GROUPS = LED_GROUPS_NAO  # backward-compat alias
+
+# Named color strings → (r, g, b) in 0–255
+LED_COLOR_NAMES = {
+    "red":     (255,   0,   0),
+    "green":   (0, 255,   0),
+    "blue":    (0,   0, 255),
+    "white":   (255, 255, 255),
+    "yellow":  (255, 255,   0),
+    "cyan":    (0, 255, 255),
+    "magenta": (255,   0, 255),
+    "orange":  (255, 128,   0),
+    "purple":  (128,   0, 128),
+    "pink":    (255, 105, 180),
+    "off":     (0,   0,   0),
+}
+
+
+# Universal posture name → ALRobotPosture name
+POSTURE_NAMES = {
+    "stand":      "Stand",
+    "standinit":  "StandInit",
+    "standzero":  "StandZero",
+    "sit":        "Sit",
+    "sitrelax":   "SitRelax",
+    "crouch":     "Crouch",
+    "lyingback":  "LyingBack",
+    "lyingbelly": "LyingBelly",
+}
+
+# Walking commands → (linear.x, linear.y, angular.z) at full speed
+# Max speeds at speed=1.0: forward/backward 0.35 m/s, lateral 0.2 m/s, rotation 0.5 rad/s
+WALK_CMDS = {
+    "walk_forward":  (0.35,  0.0,  0.0),
+    "walk_backward": (-0.35,  0.0,  0.0),
+    "walk_left":     (0.0,   0.2,  0.0),
+    "walk_right":    (0.0,  -0.2,  0.0),
+    "turn_left":     (0.0,   0.0,  0.5),
+    "turn_right":    (0.0,   0.0, -0.5),
+    "stop":          (0.0,   0.0,  0.0),
+}
+
+EVENTS_NAO = {
+    "chest":        "ChestButtonPressed",
+    "head_front":   "FrontTactilTouched",
+    "head_middle":  "MiddleTactilTouched",
+    "head_rear":    "RearTactilTouched",
+    "bumper_left":  "LeftBumperPressed",
+    "bumper_right": "RightBumperPressed",
+    "hand_left_back":  "HandLeftBackTouched",
+    "hand_right_back":  "HandRightBackTouched",
+}
+EVENTS_PEPPER = {
+    **EVENTS_NAO,
+    "bumper_back":  "BackBumperPressed",      # à vérifier sur Pepper
+}
+
+# Clés ALMemory (chemins) —
+# ALMemory est le stockage clé-valeur global de NAOqi. Le DCM du robot y met
+# à jour chaque capteur toutes les ~10 ms. On lit en lot avec getListData()
+# pour minimiser les allers-retours réseau en Wi-Fi.
+BUTTON_KEYS_NAO = {
+    "chest":        "Device/SubDeviceList/ChestBoard/Button/Sensor/Value",
+    "head_front":   "Device/SubDeviceList/Head/Touch/Front/Sensor/Value",
+    "head_middle":  "Device/SubDeviceList/Head/Touch/Middle/Sensor/Value",
+    "head_rear":    "Device/SubDeviceList/Head/Touch/Rear/Sensor/Value",
+    "bumper_left":  "Device/SubDeviceList/LFoot/Bumper/Left/Sensor/Value",
+    "bumper_right": "Device/SubDeviceList/RFoot/Bumper/Right/Sensor/Value",
+    "hand_left_back": "Device/SubDeviceList/LHand/Touch/Back/Sensor/Value",
+    "hand_right_back": "Device/SubDeviceList/RHand/Touch/Back/Sensor/Value",
+}
+
+# Pepper : bumpers de base (3 contacts pare-chocs de roues) plutôt que des
+# bumpers de pied. Clés vérifiées sur NAOqi 2.5 / Pepper 1.8.
+BUTTON_KEYS_PEPPER = {
+    "chest":          "Device/SubDeviceList/ChestBoard/Button/Sensor/Value",
+    "head_front":     "Device/SubDeviceList/Head/Touch/Front/Sensor/Value",
+    "head_middle":    "Device/SubDeviceList/Head/Touch/Middle/Sensor/Value",
+    "head_rear":      "Device/SubDeviceList/Head/Touch/Rear/Sensor/Value",
+    "bumper_left":    "Device/SubDeviceList/Platform/FrontLeft/Bumper/Sensor/Value",
+    "bumper_right":   "Device/SubDeviceList/Platform/FrontRight/Bumper/Sensor/Value",
+    "bumper_back":    "Device/SubDeviceList/Platform/Back/Bumper/Sensor/Value",
+}
+
+SONAR_KEYS = {
+    "left":  "Device/SubDeviceList/US/Left/Sensor/Value",   # metres
+    "right": "Device/SubDeviceList/US/Right/Sensor/Value",  # metres
+}
+
+SONAR_EVENTS = {
+    "left":  ("SonarLeftDetected",  "SonarLeftNothingDetected"),
+    "right": ("SonarRightDetected", "SonarRightNothingDetected"),
+}

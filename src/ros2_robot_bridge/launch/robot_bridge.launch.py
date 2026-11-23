@@ -18,10 +18,16 @@ Usage examples :
   ros2 launch ros2_robot_bridge robot_bridge.launch.py \\
       naoqi_host:=192.168.1.100 qt_host:=192.168.100.1 woz:=true
 
+  # Debug logging on every node
+  ros2 launch ros2_robot_bridge robot_bridge.launch.py \\
+      naoqi_host:=192.168.1.100 woz:=true log_level:=debug
+
 Send a command to one robot:
   ros2 topic pub --once /nao_100/robot_cmd ros2_robot_bridge/msg/RobotCmd \\
       "{action: 'speak', text: 'Bonjour', language: 'fr-FR'}"
 """
+
+import os
 
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
@@ -42,9 +48,11 @@ def _make_bridge_nodes(host, robot_type):
     if robot_type == "qtrobot":
         return Node(package="ros2_robot_bridge", executable="qt_bridge.py",
                     name="qt_bridge", namespace=ns, output="screen",
+                    ros_arguments=["--log-level", L("log_level")],
                     parameters=[{"qt_host": host, "qt_port": L("qt_port")}])
     return Node(package="ros2_robot_bridge", executable="nao_bridge.py",
                 name="nao_bridge", namespace=ns, output="screen",
+                ros_arguments=["--log-level", L("log_level")],
                 parameters=[{"naoqi_host": host, "naoqi_port": L("naoqi_port")}])
 
 
@@ -77,7 +85,9 @@ def _make_nodes(context, *args, **kwargs):
 
         nodes.append(Node(
             package="ros2_robot_bridge", executable="woz_node.py",
-            output="screen", parameters=[params]
+            output="screen",
+            ros_arguments=["--log-level", L("log_level")],
+            parameters=[params]
         ))
 
     return nodes
@@ -85,6 +95,10 @@ def _make_nodes(context, *args, **kwargs):
 
 def generate_launch_description() -> LaunchDescription:
     args = [
+        DeclareLaunchArgument("log_level",   default_value=os.environ.get(
+            "BRIDGE_LOG_LEVEL", "info"),
+            description="Log level applied to every launched "
+            "node (debug, info, warn, error)"),
         DeclareLaunchArgument("naoqi_host",     default_value="",
                               description="IP address of the NAO robot"),
         DeclareLaunchArgument("naoqi_port",     default_value="9559",
