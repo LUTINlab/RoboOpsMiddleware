@@ -8,6 +8,7 @@
 """
 import math
 import os
+import random
 import re
 import socket
 import tempfile
@@ -41,7 +42,7 @@ try:
 except ImportError:
     _HAS_FLASK = False
 
-import ros2_robot_bridge.woz_states as _s  # noqa: E402
+import ros2_robot_bridge.woz_states as s_machine  # noqa: E402
 from ros2_robot_bridge.robot_discovery import RobotDiscovery  # noqa: E402
 
 # Whisper (lazy)
@@ -274,6 +275,7 @@ class RobotSession:
             self.bridge.log_warning(f'[WOZ] Unknown command: {action}')
             return None
         goal.execution_mode = mode
+        self.bridge.log_info(f"goal : {goal}")
 
         # ressource visée (speech / motion / display)
         channel = ACTION_CHANNELS[action]
@@ -409,13 +411,13 @@ class RobotSession:
 
         if state_name == 'end':  # État terminal, plus rien à faire
             return
-        if state_name not in _s.states:
+        if state_name not in s_machine.states:
             self.bridge.log_warning(
                 f'[WOZ] Session {self.rid} unknown state: {state_name}')
             return
 
         # Table woz_states : state -> (behavior dict, liste de triggers)
-        behavior, triggers = _s.states[state_name]
+        behavior, triggers = s_machine.states[state_name]
         self.bridge.log_info(f'[WOZ] Session {self.rid} → {state_name}')
 
         if behavior:
@@ -442,6 +444,8 @@ class RobotSession:
         has_joints = 'h' in beh or 'la' in beh or 'ra' in beh
 
         txt = beh.get('s', '')
+        if isinstance(txt, list):
+            txt = random.choice(txt)
         if txt:
             txt = txt.replace('child_name', self.child_name)
             txt = txt.replace('adult_name', self.adult_name)
@@ -938,6 +942,10 @@ def _register_routes(app: 'Flask', node: WozNode):
     def robot_blocks(rid):
         return _render_tab('blocks.html', rid)
 
+    @app.route('/r/<int:rid>/theatre')
+    def robot_theatre(rid):
+        return _render_tab('theatre.html', rid)
+
     @app.route('/r/<int:rid>/run_program', methods=['POST'])
     def robot_run_program(rid):
         if not _session_ok(rid):
@@ -973,34 +981,37 @@ def _register_routes(app: 'Flask', node: WozNode):
             return jsonify({'error': 'robot not connected'}), 404
 
         payload = request.get_json(silent=True) or {}
+        mode = payload['execution_mode'] if 'execution_mode' in payload else 0
 
+        session.bridge.log_info(f"{payload}")
         if 'motion' in payload:
             spd = max(0.1, min(1.0, float(payload.get('speed', 0.5))))
-            session.exec_cmd(action='move', motion_name=str(
+            session.exec_cmd(action='move', mode=mode, motion_name=str(
                 payload['motion']), speed=spd)
             return jsonify({})
 
         if 'speak_text' in payload:
-            session.exec_cmd(action='speak', text=str(
+            session.exec_cmd(action='speak', mode=mode, text=str(
                 payload['speak_text']), language=session.language)
             return jsonify({})
 
         if 'emotion' in payload and 'command' not in payload and 'walk' not in payload:
-            session.exec_cmd(action='display', emotion=str(payload['emotion']))
+            session.exec_cmd(action='display', mode=mode,
+                             emotion=str(payload['emotion']))
             return jsonify({})
 
         if 'led_name' in payload:
             session.exec_cmd(action='display',
-                             led_name=str(payload['led_name']),
+                             mode=mode, led_name=str(payload['led_name']),
                              color=str(payload.get('led_color', 'white')))
             return jsonify({})
 
         if payload.get('relax'):
-            session.exec_cmd(action='relax', motion_name='body')
+            session.exec_cmd(action='relax', mode=1, motion_name='body')
             return jsonify({})
 
         if payload.get('stiffen'):
-            session.exec_cmd(action='stiffen')
+            session.exec_cmd(action='stiffen', mode=1)
             return jsonify({})
 
         if 'volume' in payload:

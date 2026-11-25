@@ -75,12 +75,12 @@ img.bottom_right {
 	width: 80px;
 	height: 80px;
 }
-/* bottom_right_theatre{ 
+bottom_right_theatre{ 
 	text-align:right;
 	position: absolute;
 	bottom: 0;
 	right: 0;
-} */
+}
 /* Styles pour les tablettes en mode horizontal */
 @media only screen and (max-width: 1024px) and (orientation: landscape) {
 .bottom_right{ 
