@@ -1088,22 +1088,8 @@ function initSharedControls() {
 	stop.addEventListener('click', function () {
 		// Arrêt du mouvement
 		$.ajax({
-			url: WOZ_BASE + '/woz', type: 'POST',
+			url: WOZ_BASE + '/cancel_all', type: 'POST',
 			contentType: "application/json; charset=utf-8",
-			data: JSON.stringify({ motion: 'stop', execution_mode: 2 })
-
-		})
-		$.ajax({
-			url: WOZ_BASE + '/woz', type: 'POST',
-			contentType: "application/json; charset=utf-8",
-			data: JSON.stringify({ speak_text: '', execution_mode: 2 })
-
-		})
-		$.ajax({
-			url: WOZ_BASE + '/woz', type: 'POST',
-			contentType: "application/json; charset=utf-8",
-			data: JSON.stringify({ emotion: 'neutral', execution_mode: 2 })
-
 		})
 	});
 	document.body.appendChild(stop);

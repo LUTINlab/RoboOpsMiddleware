@@ -184,6 +184,8 @@ class NaoBridge(RobotBridge):
         with self._connect_lock:
             if self._qi_session is not None:
                 return
+            if self._motion_proxy is not None:
+                self._motion_proxy.setMotionConfig([["ENABLE_TIME_OUT", 0]])
             self._connect_impl()
 
     def _connect_impl(self):

@@ -317,6 +317,22 @@ class RobotBridge(Node, ABC):
         )
         return GoalResponse.ACCEPT
 
+    def cancel_all_goals(self):
+        """Annule TOUS les goals de TOUS les canaux"""
+        _to_interrupt = set()
+
+        for chan, state in self._channels.items():
+            with state["lock"]:
+                for goal_id, record in state["goals"].items():
+                    record["cancel_event"].set()
+                    _to_interrupt.add(chan)
+                state["exclusive_goal"] = None
+                state["exclusive_pending"] = False
+        for chan in _to_interrupt:
+            self.interrupt(chan)
+
+        self.log_info(f"[ACTION] All goals canceled")
+
     def _on_cancel(self, goal_handle):
         """
             Phase annulation externe, pose le cancel_event du goal visé, et

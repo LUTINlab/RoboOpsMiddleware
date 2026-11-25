@@ -271,6 +271,7 @@ class RobotSession:
         """
 
         goal = self._build_goal(action, kwargs)
+        wait = (mode == EXCLUSIVE) or wait
         if goal is None:
             self.bridge.log_warning(f'[WOZ] Unknown command: {action}')
             return None
@@ -861,6 +862,14 @@ def _register_routes(app: 'Flask', node: WozNode):
         node.remove_robot(rid)
         flask_session.pop(f'rid_{rid}_ok', None)
         return redirect('/robots')
+
+    @app.route('/r/<int:rid>/cancel_all', methods=['POST'])
+    def robot_cancel_all(rid):
+        session = node.get_robot(rid)
+        if session is None:
+            return jsonify({'error': 'robot not connected'})
+        session.bridge.cancel_all_goals()
+        return jsonify({'ok': True})
 
     @app.route('/robots/status')
     def robots_status():
