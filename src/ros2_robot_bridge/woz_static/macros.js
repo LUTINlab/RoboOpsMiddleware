@@ -26,7 +26,7 @@ var QUICK_MOVES = [
 	['Relax', 'relaxation'],
 	['Avancer', 'walk_forward'],
 	['Reculer', 'walk_backward'],
-	['Stop', 'stop'],
+	['Stop Mouvement', 'stop'],
 ];
 
 // Full motion list for the dropdown, grouped
