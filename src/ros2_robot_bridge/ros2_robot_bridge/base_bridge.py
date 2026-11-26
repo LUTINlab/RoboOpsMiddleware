@@ -241,13 +241,25 @@ class RobotBridge(Node, ABC):
             lock), ensuite l'I/O robot, pour qu'un interrupt lent ne retarde
             pas l'annulation des autres canaux.
         """
-        for state in self._channels.values():
-            with state["lock"]:
-                self._cancel_records(state, stopped=stopped)
-                state["exclusive_goal"] = None
-
         for channel in self._channels:
-            self._interrupt_safe(channel)
+            self.cancel_channel(channel)
+
+    def cancel_channel(self, channel: str, stopped: bool = True):
+        """
+            Annule les goals d'UN canal (speech / motion / display) et
+            l'interrompt physiquement. Lève ValueError si le canal est
+            inconnu.
+        """
+        state = self._channels.get(channel)
+        if state is None:
+            raise ValueError(f"Unknown channel: {channel!r}")
+
+        with state["lock"]:
+            self._cancel_records(state, stopped=stopped)
+            state["exclusive_goal"] = None
+
+        self._interrupt_safe(channel)
+        self.get_logger().info(f"[ACTION:{channel}] Channel stopped")
 
     def emergency_stop(self):
         """
