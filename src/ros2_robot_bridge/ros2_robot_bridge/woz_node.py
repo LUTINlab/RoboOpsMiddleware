@@ -959,6 +959,16 @@ def _register_routes(app: 'Flask', node: WozNode):
         session.emergency_stop()
         return jsonify({'ok': True})
 
+    @app.route('/r/<int:rid>/stop_channel/<channel>', methods=['POST'])
+    def robot_stop_channel(rid, channel):
+        session = node.get_robot(rid)
+        if session is None:
+            return jsonify({'error': 'robot not connected'}), 404
+        if channel not in CHANNEL_ACTIONS:
+            return jsonify({'error': f'unknown channel: {channel}'}), 400
+        session.stop_channel(channel)
+        return jsonify({'ok': True})
+
     @app.route('/r/<int:rid>/stop_program', methods=['POST'])
     def robot_stop_program(rid):
         session = node.get_robot(rid)
