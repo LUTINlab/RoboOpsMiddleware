@@ -1,7 +1,6 @@
 // blocks.js — Visual block programming for the WOZ robot interface
 
 // ─── Block definitions ────────────────────────────────────────────────────────
-import { MOTIONS_OPTIONS, LED_GROUPS } from './tables.js'
 
 var MOTIONS_LIST = MOTIONS_OPTIONS.flatMap(cat => cat.items);
 
