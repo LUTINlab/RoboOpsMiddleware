@@ -499,6 +499,7 @@ class RobotSession:
             et le bridge annule les goals en cours et interrompt le robot.
         """
         self._prog_stop.set()
+        self.bridge.cancel_all_goals()
 
     def stop_channel(self, channel: str):
         """Coupe un seul canal du robot (speech / motion / display)."""
@@ -997,7 +998,7 @@ def _register_routes(app: 'Flask', node: WozNode):
             return jsonify({'error': 'robot not connected'}), 404
 
         payload = request.get_json(silent=True) or {}
-        mode = payload['execution_mode'] if 'execution_mode' in payload else 1
+        mode = payload.get('execution_mode', 1)
 
         session.bridge.log_info(f"{payload}")
         if 'motion' in payload:

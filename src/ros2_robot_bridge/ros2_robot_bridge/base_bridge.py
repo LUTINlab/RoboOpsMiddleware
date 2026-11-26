@@ -243,6 +243,7 @@ class RobotBridge(Node, ABC):
         """
         for channel in self._channels:
             self.cancel_channel(channel)
+        self.get_logger().warning("[ACTION] All goals canceled")
 
     def cancel_channel(self, channel: str, stopped: bool = True):
         """
@@ -260,6 +261,10 @@ class RobotBridge(Node, ABC):
 
         self._interrupt_safe(channel)
         self.get_logger().info(f"[ACTION:{channel}] Channel stopped")
+        threading.Thread(
+            target=lambda c=channel: self._after_channel_stop(c),
+            daemon=True
+        )
 
     def emergency_stop(self):
         """
@@ -271,13 +276,13 @@ class RobotBridge(Node, ABC):
             Un goal accepté mais pas encore enregistré (fenêtre entre
             _on_goal et _on_accepted, quelques µs) n'est pas couvert.
         """
-        self.get_logger().warning("[ACTION] EMERGENCY STOP")
         self.cancel_all_goals(stopped=True)
-
-        # Le hook peut être lent (posture du robot) : hors du thread appelant
-        threading.Thread(
-            target=self._after_channel_stop, daemon=True
-        ).start()
+        for channel in self._channels:
+            threading.Thread(
+                target=lambda c=channel: self._after_channel_stop(c),
+                daemon=True
+            ).start()
+        self.get_logger().warning("[ACTION] EMERGENCY STOP")
 
     def _on_stop_service(self, request, response):
         self.emergency_stop()

@@ -874,7 +874,7 @@ class NaoBridge(RobotBridge):
             goal.motion_name = "Stand"
             goal.speed = 1.0
             goal.duration_ms = 500
-            self._safe("display neutral", lambda: self.do_move(goal))
+            self._safe("goto stand", lambda: self.do_move(goal))
         elif channel == "display":
             goal = ExecuteCommand.Goal()
             goal.emotion = "neutral"
