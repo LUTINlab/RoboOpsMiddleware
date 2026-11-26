@@ -500,6 +500,10 @@ class RobotSession:
         """
         self._prog_stop.set()
 
+    def stop_channel(self, channel: str):
+        """Coupe un seul canal du robot (speech / motion / display)."""
+        self.bridge.cancel_channel(channel)
+
     def emergency_stop(self):
         """
             STOP d'urgence : programme en blocs, transition automatique de la

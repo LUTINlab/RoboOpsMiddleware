@@ -276,7 +276,7 @@ class RobotBridge(Node, ABC):
 
         # Le hook peut être lent (posture du robot) : hors du thread appelant
         threading.Thread(
-            target=self._after_emergency_stop, daemon=True
+            target=self._after_channel_stop, daemon=True
         ).start()
 
     def _on_stop_service(self, request, response):
@@ -285,7 +285,7 @@ class RobotBridge(Node, ABC):
         response.message = "All goals cancelled, robot interrupted."
         return response
 
-    def _after_emergency_stop(self):
+    def _after_channel_stop(self):
         """
             Hook après un arrêt d'urgence (thread dédié), à surcharger : par
             exemple remettre le robot dans une posture stable.
