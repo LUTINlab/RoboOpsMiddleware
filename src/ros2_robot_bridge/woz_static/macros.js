@@ -1,5 +1,4 @@
 // macros.js — Quick-access gesture buttons + multi-action homebrew buttons
-import { QUICK_MOVES, MOTION_OPTIONS, EMOTION_OPTIONS, LED_GROUPS } from './tables.js';
 
 var STORAGE_KEY = 'woz_homebrew_v2';
 var quickMoves = QUICK_MOVES;
