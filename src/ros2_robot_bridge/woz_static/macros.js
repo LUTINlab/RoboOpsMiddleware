@@ -204,6 +204,17 @@ function renderQuick() {
 		};
 		container.appendChild(btn);
 	});
+
+	// Comme « Stop » (mouvement) : coupe un seul canal du robot
+	[['Stop parole', 'speech'], ['Stop affichage', 'display']].forEach(function (item) {
+		var btn = document.createElement('button');
+		btn.className = 'macro-btn';
+		btn.textContent = item[0];
+		btn.onclick = function () {
+			$.post(WOZ_BASE + '/stop_channel/' + item[1]);
+		};
+		container.appendChild(btn);
+	});
 }
 
 function renderHomebrew() {
