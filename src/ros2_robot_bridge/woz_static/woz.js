@@ -1086,15 +1086,10 @@ function initSharedControls() {
 	stop.className = 'emergency-stop';
 	stop.textContent = '⛔ STOP';
 	stop.addEventListener('click', function () {
-		// Arrêt du mouvement
-		$.ajax({
-			url: WOZ_BASE + '/cancel_all', type: 'POST',
-			contentType: "application/json; charset=utf-8",
-		})
-		$.ajax({
-			url: WOZ_BASE + '/stop_program', type: 'POST',
-			contentType: "application/json; charset=utf-8",
-		})
+		// Tout est annulé côté bridge : programme, goals, robot
+		$.post(WOZ_BASE + '/emergency_stop').fail(function () {
+			alert('STOP non transmis au robot !');
+		});
 	});
 	document.body.appendChild(stop);
 

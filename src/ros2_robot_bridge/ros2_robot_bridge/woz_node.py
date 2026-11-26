@@ -161,10 +161,6 @@ class RobotSession:
         self._prog_stop.set()  # not running initially
         self._prog_thread = None
 
-        # Handle du goal bloquant (EXCLUSIVE) en cours
-        self._cur_lock = threading.Lock()
-        self._current = {}
-
         # État de connexion vu par l'UI
         self.connected = False
         self.connecting = True
@@ -302,9 +298,8 @@ class RobotSession:
             raise RuntimeError(
                 f"Commande '{action}' rejetée (canal '{channel}' occupé ou bridge inactif)")
 
-        with self._cur_lock:
-            self._current[channel] = handle
         try:
+            # stop posé pendant l'envoi : le bridge n'a pas pu l'annuler
             if stop is not None and stop.is_set():
                 handle.cancel_goal_async()
             wrapped = self._wait_future(
@@ -312,10 +307,6 @@ class RobotSession:
         except TimeoutError:
             handle.cancel_goal_async()      # ne laisse pas le robot occupé
             raise
-        finally:
-            with self._cur_lock:
-                if self._current.get(channel) is handle:
-                    del self._current[channel]
 
         result = wrapped.result
         if not result.success:
@@ -371,16 +362,6 @@ class RobotSession:
             raise TimeoutError("ROS 2 action timed out.")
 
         return future.result()
-
-    def _cancel_blocking_goals(self):
-        """Annule les goals bloquants en cours """
-        with self._cur_lock:
-            handles = list(self._current.values())
-        for h in handles:
-            try:
-                h.cancel_goal_async()
-            except Exception:
-                pass
 
     def destroy_client(self):
         """Détruit l'ActionClient, à appeler avant remove_node(bridge)"""
@@ -514,10 +495,20 @@ class RobotSession:
 
     def stop_program(self):
         """
-            Demande l'arrêt du programme (Event + annulation goals bloquants).
+            Demande l'arrêt du programme : plus aucun bloc n'est lancé (Event),
+            et le bridge annule les goals en cours et interrompt le robot.
         """
         self._prog_stop.set()
-        self._cancel_blocking_goals()     # interrompt réellement le robot
+
+    def emergency_stop(self):
+        """
+            STOP d'urgence : programme en blocs, transition automatique de la
+            state machine, et tout ce que fait le robot (côté bridge).
+        """
+        self._prog_stop.set()
+        if self.auto_timer:
+            self.auto_timer.cancel()
+        self.bridge.emergency_stop()
 
     @property
     def program_running(self) -> bool:
@@ -863,14 +854,6 @@ def _register_routes(app: 'Flask', node: WozNode):
         flask_session.pop(f'rid_{rid}_ok', None)
         return redirect('/robots')
 
-    @app.route('/r/<int:rid>/cancel_all', methods=['POST'])
-    def robot_cancel_all(rid):
-        session = node.get_robot(rid)
-        if session is None:
-            return jsonify({'error': 'robot not connected'})
-        session.bridge.cancel_all_goals()
-        return jsonify({'ok': True})
-
     @app.route('/robots/status')
     def robots_status():
         return jsonify(node.all_robots())
@@ -966,6 +949,16 @@ def _register_routes(app: 'Flask', node: WozNode):
         session.run_program(payload.get('program', []))
         return jsonify({'ok': True})
 
+    @app.route('/r/<int:rid>/emergency_stop', methods=['POST'])
+    def robot_emergency_stop(rid):
+        # Volontairement sans _session_ok : un arrêt d'urgence ne doit jamais
+        # être refusé (comme stop_program).
+        session = node.get_robot(rid)
+        if session is None:
+            return jsonify({'error': 'robot not connected'}), 404
+        session.emergency_stop()
+        return jsonify({'ok': True})
+
     @app.route('/r/<int:rid>/stop_program', methods=['POST'])
     def robot_stop_program(rid):
         session = node.get_robot(rid)
@@ -990,7 +983,7 @@ def _register_routes(app: 'Flask', node: WozNode):
             return jsonify({'error': 'robot not connected'}), 404
 
         payload = request.get_json(silent=True) or {}
-        mode = payload['execution_mode'] if 'execution_mode' in payload else 0
+        mode = payload['execution_mode'] if 'execution_mode' in payload else 1
 
         session.bridge.log_info(f"{payload}")
         if 'motion' in payload:

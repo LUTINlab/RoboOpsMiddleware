@@ -15,6 +15,10 @@
 
     Chaque goal reçoit un cancel_event (Threading.Event), transmis au thread
     d'exécution via threading.local -> self._get_cancel_event().
+
+    Arrêt d'urgence : emergency_stop() (ou le service std_srvs/Trigger
+    /<ns>/emergency_stop) annule tous les goals de tous les canaux et
+    interrompt physiquement le robot, sans dépendre d'un client.
 """
 
 import threading
@@ -23,6 +27,8 @@ from rclpy.node import Node
 from rclpy.qos import QoSProfile, DurabilityPolicy, ReliabilityPolicy
 from rclpy.action import ActionServer, GoalResponse, CancelResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
+
+from std_srvs.srv import Trigger
 
 from ros2_robot_bridge.msg import RobotCmd, RobotConfig
 from ros2_robot_bridge.action import ExecuteCommand
@@ -82,14 +88,20 @@ class RobotBridge(Node, ABC):
         #    record["mode"] / ["action"] : arbitrage et logs
         #    record["preempted"]     : marqué à la préemption (traité dans
         #                              _execute)
+        #    record["stopped"]       : marqué par emergency_stop() (message du
+        #                              résultat)
+        #    record["victims"]       : records préemptés avant ce goal, qu'il
+        #                              attend avant de s'exécuter
         #    record["done"]          : Event posé au nettoyage — un goal qui
         #                              préempte attend que ses victimes soient
         #                              sorties
+        #  Le record est créé dans _on_accepted, dès l'acceptation : un goal
+        #  accepté mais pas encore en exécution est donc déjà annulable.
         #  "exclusive_goal"   : uuid du goal EXCLUSIVE en cours, sinon None
         #  "exclusive_pending": un EXCLUSIVE est accepté mais pas encore
         #                       entré dans _execute (fenêtre non préemptable)
-        # L'ActionServer est créé après _channels ; un Goal est enregistré
-        # quand sa callback s'exécute ; l'UUID sert à associer les annulations.
+        # L'ActionServer est créé après _channels ; l'UUID sert à associer
+        # les annulations.
         self._channels = {
             channel: {
                 "lock": threading.RLock(),
@@ -100,14 +112,24 @@ class RobotBridge(Node, ABC):
             for channel in CHANNEL_ACTIONS
         }
 
+        self._cb_group = ReentrantCallbackGroup()
+
         self._action_server = ActionServer(
             self,
             ExecuteCommand,
             "execute_command",
             execute_callback=self._execute,
             goal_callback=self._on_goal,
+            handle_accepted_callback=self._on_accepted,
             cancel_callback=self._on_cancel,
-            callback_group=ReentrantCallbackGroup(),
+            callback_group=self._cb_group,
+        )
+
+        # Arrêt d'urgence appelable depuis n'importe quel client ROS :
+        #   ros2 service call /<ns>/emergency_stop std_srvs/srv/Trigger
+        self._stop_service = self.create_service(
+            Trigger, "emergency_stop", self._on_stop_service,
+            callback_group=self._cb_group,
         )
 
         # QoS latched : un bridge crée après l'émetteur de robot_config reçoit
@@ -156,26 +178,13 @@ class RobotBridge(Node, ABC):
             self.get_logger().debug(f"[{self.get_name()}] Deactivated.")
 
             # Cancel every running Goal before disconnecting.
-            for channel in CHANNEL_ACTIONS:
-                state = self._channels[channel]
-                with state["lock"]:
-                    for record in state["goals"].values():
-                        record["cancel_event"].set()
-                self.interrupt(channel)
+            self.cancel_all_goals()
 
             self._on_deactivate()
             threading.Thread(target=self.disconnect, daemon=True).start()
 
     def destroy_node(self):
-        for channel in CHANNEL_ACTIONS:
-            state = self._channels[channel]
-            with state["lock"]:
-                for record in state["goals"].values():
-                    record["cancel_event"].set()
-            try:
-                self.interrupt(channel)
-            except Exception:
-                pass
+        self.cancel_all_goals()
 
         try:
             self.disconnect()
@@ -199,6 +208,77 @@ class RobotBridge(Node, ABC):
             Canal qui gère une action ('speek' -> speech ...), None si inconnue
         """
         return ACTION_CHANNELS.get(action.lower().strip())
+
+    @staticmethod
+    def _cancel_records(state, stopped: bool = False) -> bool:
+        """
+            Pose cancel_event et preempted sur tous les goals du canal. À
+            appeler sous state["lock"]. True s'il y avait au moins un goal.
+        """
+        for record in state["goals"].values():
+            record["preempted"] = True
+            if stopped:
+                record["stopped"] = True
+            record["cancel_event"].set()
+        return bool(state["goals"])
+
+    def _interrupt_safe(self, channel: str):
+        """interrupt(channel) HORS lock (I/O robot), sans jamais lever."""
+        try:
+            self.interrupt(channel)
+        except Exception as exc:
+            self.get_logger().warning(
+                f"[ACTION:{channel}] Interrupt failed: {exc}"
+            )
+
+    def cancel_all_goals(self, stopped: bool = False):
+        """
+            Annule tous les goals de tous les canaux, puis interrompt
+            physiquement CHAQUE canal, même sans goal suivi : un mouvement
+            peut avoir été lancé hors action (topic legacy, autre client).
+
+            Deux passes : d'abord les drapeaux de tous les canaux (rapide, sous
+            lock), ensuite l'I/O robot, pour qu'un interrupt lent ne retarde
+            pas l'annulation des autres canaux.
+        """
+        for state in self._channels.values():
+            with state["lock"]:
+                self._cancel_records(state, stopped=stopped)
+                state["exclusive_goal"] = None
+
+        for channel in self._channels:
+            self._interrupt_safe(channel)
+
+    def emergency_stop(self):
+        """
+            Arrêt d'urgence : cancel_all_goals(stopped=True) puis hook
+            _after_emergency_stop. Thread-safe, ne lève jamais.
+
+            Les goals victimes terminent en "cancelled by emergency stop" ; les
+            goals suivants attendent leur sortie (victims) avant de démarrer.
+            Un goal accepté mais pas encore enregistré (fenêtre entre
+            _on_goal et _on_accepted, quelques µs) n'est pas couvert.
+        """
+        self.get_logger().warning("[ACTION] EMERGENCY STOP")
+        self.cancel_all_goals(stopped=True)
+
+        # Le hook peut être lent (posture du robot) : hors du thread appelant
+        threading.Thread(
+            target=self._after_emergency_stop, daemon=True
+        ).start()
+
+    def _on_stop_service(self, request, response):
+        self.emergency_stop()
+        response.success = True
+        response.message = "All goals cancelled, robot interrupted."
+        return response
+
+    def _after_emergency_stop(self):
+        """
+            Hook après un arrêt d'urgence (thread dédié), à surcharger : par
+            exemple remettre le robot dans une posture stable.
+        """
+        pass
 
     def _on_goal(self, goal_request):
         """
@@ -276,13 +356,10 @@ class RobotBridge(Node, ABC):
                     )
                     return GoalResponse.REJECT
 
-                for record in state["goals"].values():
-                    record["preempted"] = True
-                    record["cancel_event"].set()
+                should_interrupt = self._cancel_records(state)
 
                 # PREEMPT replaces any currently active exclusive Goal.
                 state["exclusive_goal"] = None
-                should_interrupt = bool(state["goals"])
 
             elif mode == EXCLUSIVE:
                 if exclusive_active or exclusive_pending:
@@ -292,21 +369,13 @@ class RobotBridge(Node, ABC):
                     )
                     return GoalResponse.REJECT
 
-                for record in state["goals"].values():
-                    record["preempted"] = True
-                    record["cancel_event"].set()
+                should_interrupt = self._cancel_records(state)
 
                 state["exclusive_pending"] = True
                 state["exclusive_goal"] = None
-                should_interrupt = bool(state["goals"])
 
         if should_interrupt:
-            try:
-                self.interrupt(channel)
-            except Exception as exc:
-                self.get_logger().warning(
-                    f"[ACTION:{channel}] Interrupt failed: {exc}"
-                )
+            self._interrupt_safe(channel)
 
         self.get_logger().info(
             f"[ACTION:{channel}] Goal: {action} mode={mode} "
@@ -317,21 +386,43 @@ class RobotBridge(Node, ABC):
         )
         return GoalResponse.ACCEPT
 
-    def cancel_all_goals(self):
-        """Annule TOUS les goals de TOUS les canaux"""
-        _to_interrupt = set()
+    def _on_accepted(self, goal_handle):
+        """
+            Goal accepté : enregistre son record tout de suite (pas dans
+            _execute, qui ne démarre qu'au prochain tour de l'executor), puis
+            lance l'exécution. _on_cancel et emergency_stop voient ainsi aussi
+            les goals acceptés mais pas encore démarrés.
 
-        for chan, state in self._channels.items():
+            Pour un EXCLUSIVE, consomme la réservation posée par _on_goal : il
+            devient "actif" et peut être préempté normalement.
+        """
+        request = goal_handle.request
+        channel = self.channel_for_action(request.action)
+
+        if channel is not None:
+            mode = int(request.execution_mode)
+            goal_id = bytes(goal_handle.goal_id.uuid)
+            state = self._channels[channel]
+
             with state["lock"]:
-                for goal_id, record in state["goals"].items():
-                    record["cancel_event"].set()
-                    _to_interrupt.add(chan)
-                state["exclusive_goal"] = None
-                state["exclusive_pending"] = False
-        for chan in _to_interrupt:
-            self.interrupt(chan)
+                victims = [
+                    r for r in state["goals"].values() if r["preempted"]
+                ]
+                state["goals"][goal_id] = {
+                    "cancel_event": threading.Event(),
+                    "mode": mode,
+                    "action": request.action.lower().strip(),
+                    "preempted": False,
+                    "stopped": False,
+                    "victims": victims,
+                    "done": threading.Event(),
+                }
 
-        self.log_info(f"[ACTION] All goals canceled")
+                if mode == EXCLUSIVE:
+                    state["exclusive_pending"] = False
+                    state["exclusive_goal"] = goal_id
+
+        goal_handle.execute()
 
     def _on_cancel(self, goal_handle):
         """
@@ -360,12 +451,7 @@ class RobotBridge(Node, ABC):
             f"[ACTION:{channel}] Cancellation requested for {action}"
         )
 
-        try:
-            self.interrupt(channel)
-        except Exception as exc:
-            self.get_logger().warning(
-                f"[ACTION:{channel}] Interrupt failed: {exc}"
-            )
+        self._interrupt_safe(channel)
 
         return CancelResponse.ACCEPT
 
@@ -373,10 +459,8 @@ class RobotBridge(Node, ABC):
         """
             Phase 2 : exécution du goal accepté (dans un thread de l'executor)
 
-            1. Enregistre le record du goal. Si le goal est EXCLUSIVE, consomme
-               la réservation posée par _on_goal : le goal entre en exécution,
-               la fenêtre "accepté mais pas encore démarré" se referme.
-               Un PREEMPT entrant peut désormais le préempter normalement.
+            1. Récupère le record créé par _on_accepted (il peut déjà avoir
+               été annulé ou préempté depuis : cancel_event posé).
             2. Fait sortir les goals préemptés : abandon des "victimes" (goals
                préemptés avant le goal courant) après 3s d'attente
             3. Transmet le cancel_event via threading.local au dispatch
@@ -397,28 +481,18 @@ class RobotBridge(Node, ABC):
         mode = int(request.execution_mode)
         goal_id = bytes(goal_handle.goal_id.uuid)
         state = self._channels[channel]
-        cancel_event = threading.Event()
-
-        record = {
-            "cancel_event": cancel_event,
-            "mode": mode,
-            "action": action,
-            "preempted": False,
-            "done": threading.Event()
-        }
 
         with state["lock"]:
-            # Le goal peut avoir été préempté entre l'acceptation et le début
-            # de son exécution
-            if mode == EXCLUSIVE:
-                state["exclusive_pending"] = False
+            record = state["goals"].get(goal_id)
 
-            casualties = [r for r in state["goals"].values() if r["preempted"]]
+        if record is None:
+            result.success = False
+            result.message = "Goal was not registered."
+            goal_handle.abort()
+            return result
 
-            state["goals"][goal_id] = record
-
-            if mode == EXCLUSIVE:
-                state["exclusive_goal"] = goal_id
+        cancel_event = record["cancel_event"]
+        casualties = record["victims"]
 
         # threading.local est partagé par tous les goals du thread : on
         # sauvegarde/restaure l'Event précédent
@@ -465,7 +539,11 @@ class RobotBridge(Node, ABC):
 
             elif cancel_event.is_set():
                 result.success = False
-                result.message = "Command preempted by another Goal."
+                result.message = (
+                    "Command cancelled by emergency stop."
+                    if record["stopped"]
+                    else "Command preempted by another Goal."
+                )
                 goal_handle.abort()
 
             else:
