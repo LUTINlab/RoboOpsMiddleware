@@ -1091,6 +1091,10 @@ function initSharedControls() {
 			url: WOZ_BASE + '/cancel_all', type: 'POST',
 			contentType: "application/json; charset=utf-8",
 		})
+		$.ajax({
+			url: WOZ_BASE + '/stop_program', type: 'POST',
+			contentType: "application/json; charset=utf-8",
+		})
 	});
 	document.body.appendChild(stop);
 

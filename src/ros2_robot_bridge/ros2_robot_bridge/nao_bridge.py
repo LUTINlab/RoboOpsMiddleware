@@ -184,9 +184,9 @@ class NaoBridge(RobotBridge):
         with self._connect_lock:
             if self._qi_session is not None:
                 return
+            self._connect_impl()
             if self._motion_proxy is not None:
                 self._motion_proxy.setMotionConfig([["ENABLE_TIME_OUT", 0]])
-            self._connect_impl()
 
     def _connect_impl(self):
         host = self.get_parameter(
@@ -853,6 +853,9 @@ class NaoBridge(RobotBridge):
         elif channel == "motion":
             self._safe("stopMove", lambda: self._motion_proxy.stopMove())
             self._safe("killAll", lambda: self._motion_proxy.killAll())
+            if self._posture_proxy is not None:
+                self._safe(
+                    "goToPosture", lambda: self._posture_proxy.goToPosture("Stand", 0.5))
             with self._behavior_lock:
                 paths = list(self._active_behaviors)
             for path in paths:
