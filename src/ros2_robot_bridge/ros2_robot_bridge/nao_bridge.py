@@ -849,6 +849,8 @@ class NaoBridge(RobotBridge):
         if channel == "speech":
             self._safe("TTS stopAll", lambda: self._tts_proxy.stopAll())
         elif channel == "motion":
+            self._safe("posture stopMove",
+                       lambda: self._posture_proxy.stopMove())
             self._safe("stopMove", lambda: self._motion_proxy.stopMove())
             self._safe("killAll", lambda: self._motion_proxy.killAll())
             with self._behavior_lock:
