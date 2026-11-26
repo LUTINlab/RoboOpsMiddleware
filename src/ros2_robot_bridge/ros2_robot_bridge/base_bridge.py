@@ -285,7 +285,7 @@ class RobotBridge(Node, ABC):
         response.message = "All goals cancelled, robot interrupted."
         return response
 
-    def _after_channel_stop(self):
+    def _after_channel_stop(self, channel: str):
         """
             Hook après un arrêt d'urgence (thread dédié), à surcharger : par
             exemple remettre le robot dans une posture stable.

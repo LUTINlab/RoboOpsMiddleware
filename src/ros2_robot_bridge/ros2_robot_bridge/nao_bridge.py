@@ -860,22 +860,26 @@ class NaoBridge(RobotBridge):
                            lambda p=path: self._behavior_proxy.stopBehavior(p))
         # "display" : l'attente du fade est interrompue par l'Event cancel de do_display
 
-    def _after_channel_stop(self):
+    def _after_channel_stop(self, channel: str):
         """
-            killAll peut laisser le robot dans une posture instable : retour à
-            Stand. Uniquement sur arrêt d'urgence, pas à chaque interrupt
-            (une préemption de marche ne doit pas relever le robot).
+            Remise à l'état neutre après un arrêt explicite d'un canal
+            (boutons Stop, arrêt d'urgence). Pas à chaque interrupt : une
+            préemption de marche ne doit pas relever le robot.
+              motion  : posture Stand (killAll peut laisser une posture bancale)
+              display : LEDs en 'neutral'
+              speech  : rien à faire
         """
-        if self._leds_proxy is not None:
-            self._safe(
-                "goToPosture Stand",
-                lambda: self._posture_proxy.goToPosture("Stand", 0.5),
-            )
-        if self._posture_proxy is not None:
-            self._safe(
-                "goToPosture Stand",
-                lambda: self._posture_proxy.goToPosture("Stand", 0.5),
-            )
+        if channel == "motion":
+            goal = ExecuteCommand.Goal()
+            goal.motion_name = "Stand"
+            goal.speed = 1.0
+            goal.duration_ms = 500
+            self._safe("display neutral", lambda: self.do_move(goal))
+        elif channel == "display":
+            goal = ExecuteCommand.Goal()
+            goal.emotion = "neutral"
+            goal.duration_ms = 500
+            self._safe("display neutral", lambda: self.do_display(goal))
 
     def _cancel(self):
         """
