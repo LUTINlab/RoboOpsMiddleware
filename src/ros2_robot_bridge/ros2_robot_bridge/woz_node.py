@@ -21,7 +21,7 @@ from rclpy.callback_groups import ReentrantCallbackGroup
 from action_msgs.msg import GoalStatus
 from functools import partial
 from ros2_robot_bridge.base_bridge import (
-    RobotBridge, ACTION_CHANNELS,
+    RobotBridge, ACTION_CHANNELS, CHANNEL_ACTIONS,
     PARALLEL, PREEMPT, EXCLUSIVE,
 )
 from ros2_robot_bridge.nao_bridge import NaoBridge
