@@ -858,6 +858,18 @@ class NaoBridge(RobotBridge):
                            lambda p=path: self._behavior_proxy.stopBehavior(p))
         # "display" : l'attente du fade est interrompue par l'Event cancel de do_display
 
+    def _after_emergency_stop(self):
+        """
+            killAll peut laisser le robot dans une posture instable : retour à
+            Stand. Uniquement sur arrêt d'urgence, pas à chaque interrupt
+            (une préemption de marche ne doit pas relever le robot).
+        """
+        if self._posture_proxy is not None:
+            self._safe(
+                "goToPosture Stand",
+                lambda: self._posture_proxy.goToPosture("Stand", 0.5),
+            )
+
     def _cancel(self):
         """
             Event d'annulation du goal en cours (posé par base_bridge, propre
