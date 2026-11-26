@@ -1,6 +1,13 @@
 // macros.js — Quick-access gesture buttons + multi-action homebrew buttons
+import { QUICK_MOVES, MOTION_OPTIONS, EMOTION_OPTIONS, LED_GROUPS } from './tables.js';
 
 var STORAGE_KEY = 'woz_homebrew_v2';
+var quickMoves = QUICK_MOVES;
+var motionOptions = MOTION_OPTIONS;
+var emotionOptions = EMOTION_OPTIONS;
+var ledGroups = LED_GROUPS;
+
+
 
 var pendingMotions = [];
 
@@ -71,7 +78,7 @@ function buildActionSummary(item) {
 function renderQuick() {
 	var container = document.getElementById('quick-grid');
 	container.innerHTML = '';
-	QUICK_MOVES.forEach(function (item) {
+	quickMoves.forEach(function (item) {
 		var btn = document.createElement('button');
 		btn.className = 'macro-btn';
 		btn.textContent = item[0];
@@ -134,7 +141,7 @@ function renderHomebrew() {
 function buildMotionSelect(id) {
 	var sel = document.getElementById(id);
 	sel.innerHTML = '<option value="">— Aucun mouvement —</option>';
-	MOTION_OPTIONS.forEach(function (group) {
+	motionOptions.forEach(function (group) {
 		var og = document.createElement('optgroup');
 		og.label = group.group;
 		group.items.forEach(function (item) {
@@ -150,7 +157,7 @@ function buildMotionSelect(id) {
 function buildEmotionSelect(id) {
 	var sel = document.getElementById(id);
 	sel.innerHTML = '<option value="">— Aucune émotion LED —</option>';
-	EMOTION_OPTIONS.forEach(function (item) {
+	emotionOptions.forEach(function (item) {
 		var opt = document.createElement('option');
 		opt.value = item[1];
 		opt.textContent = item[0];
@@ -183,7 +190,7 @@ function renderMotionList() {
 function buildLedSelect(id) {
 	var sel = document.getElementById(id);
 	sel.innerHTML = '<option value="">— Aucune LED —</option>';
-	LED_GROUPS.forEach(function (item) {
+	ledGroups.forEach(function (item) {
 		var opt = document.createElement('option');
 		opt.value = item[1];
 		opt.textContent = item[0];

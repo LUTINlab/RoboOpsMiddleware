@@ -2,7 +2,7 @@
 
 // ─── Block definitions ────────────────────────────────────────────────────────
 
-var MOTIONS_LIST = MOTIONS_OPTIONS.flatMap(cat => cat.items);
+var MOTIONS_LIST = MOTION_OPTIONS.flatMap(cat => cat.items);
 
 var BLOCK_DEFS = {
 	move: {
