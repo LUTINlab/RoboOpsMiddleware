@@ -872,7 +872,7 @@ class NaoBridge(RobotBridge):
         if channel == "motion":
             goal = ExecuteCommand.Goal()
             goal.motion_name = "Stand"
-            goal.speed = 1.0
+            goal.speed = 0.5
             goal.duration_ms = 500
             self._safe("goto stand", lambda: self.do_move(goal))
         elif channel == "display":

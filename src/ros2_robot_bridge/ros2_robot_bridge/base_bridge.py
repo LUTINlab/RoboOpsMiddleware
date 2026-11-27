@@ -264,7 +264,7 @@ class RobotBridge(Node, ABC):
         threading.Thread(
             target=lambda c=channel: self._after_channel_stop(c),
             daemon=True
-        )
+        ).start()
 
     def emergency_stop(self):
         """
