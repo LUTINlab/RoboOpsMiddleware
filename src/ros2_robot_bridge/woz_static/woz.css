@@ -895,8 +895,8 @@ bottom_right{
 }
 
 .vocal-col {
-	flex: 1.5 1 0;
-	min-width: 500;
+	flex: 1.15 1 0;
+	min-width: 300px;
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
@@ -906,7 +906,7 @@ bottom_right{
 	padding: 12px;
 }
 
-.vocal-col--wide { flex: 1.4 1 0; }
+.vocal-col--wide { flex: 1.7 1 0; }
 
 .vocal-col-title {
 	font-size: 13px;
@@ -939,7 +939,7 @@ bottom_right{
 	gap: 6px; 
 	align-items: center; 
 	width: 100%; 
-	max-width: 400px;
+	max-width: 700px;
 }
 
 .vocal-preset-select, .vocal-preset-name { 
@@ -956,7 +956,7 @@ bottom_right{
 	gap: 6px;
 	align-items: center;
 	width: 100%;
-	max-width: 400px;
+	max-width: 900px;
 }
 #pitch-value, #rate-value, #volume-value { width: 40px; }
 
