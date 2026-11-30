@@ -907,9 +907,30 @@ bottom_right{
 	resize: vertical;
 }
 
-.vocal-preset-row { display: flex; gap: 6px; align-items: center; width: 100%; max-width: 400px; }
-.vocal-preset-select, .vocal-preset-name { flex: 1; min-width: 0; }
-.vocal-file-btn { cursor: pointer; }
+.vocal-preset-row { 
+	display: flex; 
+	gap: 6px; 
+	align-items: center; 
+	width: 100%; 
+	max-width: 400px;
+}
+
+.vocal-preset-select, .vocal-preset-name { 
+	flex: 1;
+	min-width: 0; 
+}
+
+.vocal-file-btn { 
+	cursor: pointer; 
+}
+
+.vocal-text-row {
+	display: flex; 
+	gap: 6px;
+	align-items: center;
+	width: 100%;
+	max-width: 400px;
+}
 #pitch-value, #rate-value, #volume-value { width: 40px; }
 
 .vocal-speed-value {

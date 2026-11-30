@@ -302,6 +302,60 @@ function onLoad() {
 		setVoice(p);
 		document.getElementById('preset-name').value = name;
 	});
+
+	var savedTexts = {};
+	function refreshTextList(selected) {
+		var sel = document.getElementById('text-select');
+		sel.innerHTML = '<option value=""> -Texte- </option>';
+		Object.keys(savedTexts).sort().forEach(function (name) {
+			var o = document.createElement('option');
+			o.value = name;
+			o.textContent = name;
+			sel.appendChild(o);
+		});
+		sel.value = selected || '';
+	}
+	function fetchSavedTexts(cb) {
+		$.getJSON(WOZ_BASE + '/woz_texts', function (data) {
+			savedTexts = data || {};
+			refreshTextList();
+			if (cb) cb();
+		});
+	}
+
+	document.getElementById('btn-text-save').addEventListener('click', function () {
+		var name = document.getElementById('text-name').value.trim();
+		var text = document.getElementById('speak-text').value;
+
+		if (!name) { setStatus('error', 'Donnez un nom au texte.'); return; }
+		if (!text.trim()) { setStatus('error', 'Le texte est vide.'); return; }
+		$.ajax({
+			url: WOZ_BASE + '/woz_texts', type: 'POST', contentType: 'application/json',
+			data: JSON.stringify({ name: name, text: text }),
+			success: function () {
+				savedTexts[name] = text;
+				refreshTextList(name);
+				setStatus('idle', 'Texte " ' + name + ' " enregistré');
+			},
+			error: function (xhr) {
+				var msg = (xhr.responseJSON && xhr.responseJSON.error) || 'Erreur serveur';
+				setStatus('error', msg);
+			}
+		})
+	});
+
+	document.getElementById('btn-text-load').addEventListener('click', function () {
+		var name = document.getElementById('text-select').value;
+		if (!name) { setStatus('error', 'Choisissez un texte dans la liste'); return; }
+		var apply = function () {
+			document.getElementById('speak-text').value = savedTexts[name] || '';
+			document.getElementById('text-name').value = name;
+			setStatus('idle', 'Texte " ' + name + ' " chargé');
+		};
+		if (savedTexts[name] !== undefined) { apply(); return; }
+		fetchSavedTexts();
+	});
+
 	document.getElementById('btn-preset-save').addEventListener('click', function () {
 		var name = tagName(document.getElementById('preset-name').value);
 		if (!name) { setStatus('error', 'Donnez un nom au preset.'); return; }
@@ -330,6 +384,8 @@ function onLoad() {
 		r.readAsText(f, 'utf-8');
 		e.target.value = '';
 	});
+
+
 	function envoyerTexte() {
 		var box = document.getElementById('speak-text');
 		var text = box.value.trim();

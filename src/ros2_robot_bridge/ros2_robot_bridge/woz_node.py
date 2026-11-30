@@ -6,6 +6,7 @@
     La page /robots permets de (dé)connecté des robots depuis l'interface web.
     Les commandes sont exécutés par les sous classes de RobotBridge.
 """
+import json
 import math
 import os
 import random
@@ -65,6 +66,25 @@ def _get_whisper():
         except ImportError:
             pass
     return _whisper_model
+
+
+_TEXTS_PATH = os.path.join(os.path.expanduser('~'), '.woz_texts.json')
+_texts_lock = threading.Lock()
+
+
+def _load_texts():
+    try:
+        with open(_TEXTS_PATH, 'r', encoding='utf-8') as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _store_texts(texts):
+    tmp = _TEXTS_PATH + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(texts, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, _TEXTS_PATH)
 
 
 try:
@@ -1090,6 +1110,24 @@ def _register_routes(app: 'Flask', node: WozNode):
         return jsonify({})
 
     # ── Per-robot transcription ───────────────────────────────────────────────
+
+    @app.route('/r/<int:rid>/woz_texts', methods=['GET', 'POST'])
+    def robot_woz_texts(rid):
+        if not _session_ok(rid):
+            return jsonify({'error': 'not logged in'}), 403
+        if request.methods == 'POST':
+            payload = request.get_json(silent=True) or {}
+            name = str(payload.get('name', '')).strip()
+            text = str(payload.get('text', ''))
+            if not name:
+                return jsonify({'error': 'nom manquant'}), 400
+
+            with _texts_lock:
+                texts = _load_texts()
+                texts[name] = text
+                _store_texts(texts)
+            return jsonify({'ok': True})
+        return jsonify(_load_texts())
 
     @app.route('/r/<int:rid>/woz_transcribe', methods=['POST'])
     def robot_transcribe(rid):

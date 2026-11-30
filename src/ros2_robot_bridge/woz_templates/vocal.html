@@ -83,7 +83,12 @@
 						<input id="txt-file" type="file" accept=".txt,text/plain" hidden />
 					</label>
 					<button id="btn-apply-preset" class="vocal-mode-btn">🎨 Appliquer le preset à la sélection</button>
-					<textarea id="speak-text" class="vocal-speak-text" rows="3" placeholder="Texte à faire dire au robot… (Ctrl+Entrée pour envoyer)"></textarea>
+					<div class="vocal-text-row">
+						<select id="text-name" class="vocal-preset-select"><option value=""> -Texte- </option></select>
+						<input id="text-name" class="vocal-preset-select" type="text" placeholder="Nom du texte" />					<textarea id="speak-text" class="vocal-speak-text" rows="3" placeholder="Texte à faire dire au robot… (Ctrl+Entrée pour envoyer)"></textarea>
+						<button id="btn-preset-save" class="vocal-mode-btn" title="Enregistrer le texte">💾</button>
+						<button id="btn-text-load" class="vocal-speak-text" title="Charger le texte">📂</button>
+					</div>
 					<button id="btn-speak" class="vocal-mode-btn vocal-mode-btn--on">Envoyer</button>
 				</div>
 
