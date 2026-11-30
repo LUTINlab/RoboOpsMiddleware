@@ -52,9 +52,60 @@ var currentMode = 'repeat';
 var currentSpeed = parseFloat(localStorage.getItem('woz_vocal_speed') || '0.5');
 var currentPitch = parseInt(localStorage.getItem('woz_vocal_pitch') || '100', 10);
 var currentRate = parseInt(localStorage.getItem('woz_vocal_rate') || '100', 10);
+var currentVolume = parseInt(localStorage.getItem('woz_vocal_volume') || '80', 10);
+var PRESETS_KEY = 'woz_vocal_presets';
 
 function speakPayload(text) {
-	return { speak_text: text, pitch: currentPitch, rate: currentRate };
+	return { speak_text: text, pitch: currentPitch, rate: currentRate, volume: currentVolume };
+}
+
+function readSliders() {
+	return {
+		pitch: parseInt(document.getElementById('pitch-slider').value, 10),
+		rate: parseInt(document.getElementById('rate-slider').value, 10),
+		volume: parseInt(document.getElementById('volume-slider').value, 10)
+	};
+}
+
+function setVoice(v) {
+	currentPitch = v.pitch; currentRate = v.rate; currentVolume = v.volume;
+	['pitch', 'rate', 'volume'].forEach(function (k) {
+		document.getElementById(k + '-slider').value = v[k];
+		document.getElementById(k + '-value').textContent = v[k];
+		localStorage.setItem('woz_vocal_' + k, String(v[k]));
+	});
+}
+
+function loadPreset() {
+	try { return JSON.parse(localStorage.getItem(PRESETS_KEY)) || {}; } catch (e) { return {}; }
+}
+
+function tagName(name) {
+	return name.toLowerCase().trim().replace(/\s+/g, '_').replace(/[\p{L}\p{N}_]/gu, '');
+}
+
+function appliquerPreset() {
+	var name = document.getElementById('preset-select').value;
+	if (!name) { setStatus('error', 'Choisissez un preset dans la liste.'); return; }
+	var box = document.getElementById('speak-text');
+	var start = box.selectionStart, end = box.selectionEnd;
+	var tag = '<' + name + '>';
+	box.setRangeText(tag, start, start, 'end');
+	box.focus();
+	box.setSelectionRange(start + tag.length, end + tag.lenth);
+}
+
+function refreshPresetList(selected) {
+	var sel = document.getElementById('preset-select');
+	sel.innerHTML = '<option value=""> -Preset- </option';
+	var presets = loadPreset()
+	Object.keys(presets).sort().forEach(function (name) {
+		var o = document.createElement('option');
+		o.value = name;
+		o.textContent = name;
+		sel.appendChild(o);
+	})
+	sel.value = selected || '';
 }
 
 function setMode(mode) {
@@ -191,11 +242,10 @@ function addToHistory(text) {
 	var box = document.getElementById('history');
 	var entry = document.createElement('div');
 	entry.className = 'vocal-history-entry';
-	var time = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-	var icon = { repeat: '🔊', command: '🤖', speak: '💬' }[currentMode];
-	entry.innerHTML = '<span class="vocal-time">' + time + '</span>' +
-		'<span class="vocal-mode-icon">' + icon + '</span>' +
-		'<span class="vocal-text">' + text + '</span>';
+	entry.innerHTML = '<span class="vocal-time"></span><span class="vocal-mode-icon"></span><span class="vocal-text"></span>';
+	entry.children[0].textContent = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+	entry.children[1].textContent = { repeat: '🔊', command: '🤖', speak: '💬' }[currentMode];
+	entry.children[2].textContent = text.length > 80 ? text.slice(0, 80) + '…' : text;
 	box.insertBefore(entry, box.firstChild);
 	while (box.children.length > 20) box.removeChild(box.lastChild);
 }
@@ -214,27 +264,6 @@ function onLoad() {
 	}
 	setStatus('idle', 'Prêt');
 
-	// var slider = document.getElementById('speed-slider');
-	// var speedDisplay = document.getElementById('speed-value');
-	// slider.value = currentSpeed;
-	// speedDisplay.textContent = currentSpeed.toFixed(2);
-	// slider.addEventListener('input', function () {
-	// 	currentSpeed = parseFloat(slider.value);
-	// 	speedDisplay.textContent = currentSpeed.toFixed(2);
-	// 	localStorage.setItem('woz_vocal_speed', String(currentSpeed));
-	// });
-	//
-	// var pitchSlider = document.getElementById('pitch-slider');
-	// var pitchDisplay = document.getElementById('pitch-value');
-	// pitchSlider.value = currentPitch;
-	// pitchDisplay.textContent = currentPitch;
-	// pitchSlider.addEventListener('input', function () {
-	// 	currentPitch = parseInt(pitchSlider.value, 10);
-	// 	pitchDisplay.textContent = currentPitch;
-	// 	localStorage.setItem('woz_vocal_pitch', String(currentPitch));
-	// });
-
-
 	document.getElementById('btn-mic').addEventListener('click', function () {
 		if (isRecording) {
 			stopRecording();
@@ -246,6 +275,7 @@ function onLoad() {
 	['repeat', 'command', 'speak'].forEach(function (m) {
 		document.getElementById('mode-' + m).addEventListener('click', function () { setMode(m); });
 	});
+	document.getElementById('btn-apply-preset').addEventListener('click', appliquerPreset);
 
 	function bindSlider(sliderId, valueId, storageKey, setter) {
 		var s = document.getElementById(sliderId), v = document.getElementById(valueId);
@@ -256,13 +286,49 @@ function onLoad() {
 			setter(n);
 		});
 	}
-	document.getElementById('pitch-slider').value = currentPitch;
-	document.getElementById('pitch-value').textContent = currentPitch;
-	document.getElementById('rate-slider').value = currentRate;
-	document.getElementById('rate-value').textContent = currentRate;
-	bindSlider('pitch-slider', 'pitch-value', 'woz_vocal_pitch', function (n) { currentPitch = n; });
-	bindSlider('rate-slider', 'rate-value', 'woz_vocal_rate', function (n) { currentRate = n; });
+	setVoice({ pitch: currentPitch, rate: currentRate, volume: currentVolume });
+	['pitch', 'rate', 'volume'].forEach(function (k) {
+		document.getElementById(k + '-slider').addEventListener('input', function () {
+			setVoice(readSliders());
+		});
+	});
 
+	// Presets
+	refreshPresetList();
+	document.getElementById('preset-select').addEventListener('change', function () {
+		var name = this.value, p = loadPreset()[name];
+		if (!p) return;
+		setVoice(p);
+		document.getElementById('preset-name').value = name;
+	});
+	document.getElementById('btn-preset-save').addEventListener('click', function () {
+		var name = tagName(document.getElementById('preset-name').value);
+		if (!name) { setStatus('error', 'Donnez un nom au preset.'); return; }
+		var presets = loadPreset();
+		presets[name] = readSliders();
+		localStorage.setItem(PRESETS_KEY, JSON.stringify(presets));
+		refreshPresetList(name);
+		setStatus('idle', 'Preset « ' + name + ' » enregistré');
+	});
+	document.getElementById('btn-preset-delete').addEventListener('click', function () {
+		var name = document.getElementById('preset-select').value;
+		if (!name || !confirm('Supprimer le preset « ' + name + ' » ?')) return;
+		var presets = loadPreset();
+		delete presets[name];
+		localStorage.setItem(PRESETS_KEY, JSON.stringify(presets));
+		refreshPresetList();
+		document.getElementById('preset-name').value = '';
+	});
+
+	// Ouverture d'un .txt
+	document.getElementById('txt-file').addEventListener('change', function (e) {
+		var f = e.target.files[0];
+		if (!f) return;
+		var r = new FileReader();
+		r.onload = function () { document.getElementById('speak-text').value = r.result; };
+		r.readAsText(f, 'utf-8');
+		e.target.value = '';
+	});
 	function envoyerTexte() {
 		var box = document.getElementById('speak-text');
 		var text = box.value.trim();

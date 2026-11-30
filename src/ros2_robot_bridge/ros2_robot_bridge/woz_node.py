@@ -1011,11 +1011,14 @@ def _register_routes(app: 'Flask', node: WozNode):
             text = str(payload['speak_text'])
             pitch = max(50, min(200, int(payload.get('pitch', 100))))
             rate = max(50, min(400, int(payload.get('rate', 100))))
+            volume = max(0, min(100, int(payload.get('volume', 80))))
             tags = '\\rst\\'
             if pitch != 100:
                 tags += '\\vct=%d\\ ' % pitch
             if rate != 100:
                 tags += '\\rspd=%d\\ ' % rate
+            if volume != 80:
+                tags += '\\vol=%d\\ ' % volume
             session.exec_cmd(action='speak', mode=mode, text=tags + text,
                              language=session.language)
             return jsonify({})

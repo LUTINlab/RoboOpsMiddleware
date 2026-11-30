@@ -67,7 +67,22 @@
 					<input id="rate-slider" class="vocal-speed-slider" type="range" min="50" max="200" step="5" value="100" />
 					<span class="vocal-speed-value" id="rate-value">100</span>
 				</div>
+				<div class="vocal-speed-row">
+					<span class="vocal-speed-label">Volume</span>
+					<input id="volume-slider" class="vocal-speed-slider" type="range" min="0" max="100" step="5" value="80" />
+					<span class="vocal-speed-value" id="volume-value">80</span>
+				</div>
+				<div class="vocal-preset-row">
+					<select id="preset-select" class="vocal-preset-select"><option value="">— Preset —</option></select>
+					<input id="preset-name" class="vocal-preset-name" type="text" placeholder="Nom du preset" />
+					<button id="btn-preset-save" class="vocal-mode-btn" title="Enregistrer">💾</button>
+					<button id="btn-preset-delete" class="vocal-mode-btn" title="Supprimer">🗑</button>
+				</div>
 				<div id="speak-panel" class="vocal-speak-panel" style="display:none">
+					<label class="vocal-mode-btn vocal-file-btn">📂 Ouvrir un .txt
+						<input id="txt-file" type="file" accept=".txt,text/plain" hidden />
+					</label>
+					<button id="btn-apply-preset" class="vocal-mode-btn">🎨 Appliquer le preset à la sélection</button>
 					<textarea id="speak-text" class="vocal-speak-text" rows="3" placeholder="Texte à faire dire au robot… (Ctrl+Entrée pour envoyer)"></textarea>
 					<button id="btn-speak" class="vocal-mode-btn vocal-mode-btn--on">Envoyer</button>
 				</div>
