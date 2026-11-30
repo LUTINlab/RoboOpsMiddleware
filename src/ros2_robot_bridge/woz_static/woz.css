@@ -56,6 +56,8 @@ body {
 	width: 30%;
 	height: 100%;
 	float: left;
+	align-items: center;
+	text-align:center;
 	/*background-color: #999999;*/
 }
 
@@ -64,6 +66,8 @@ body {
 	height: 100%;
 	float: right;
 	position: relative;
+	align-items: center;
+	text-align:center;
 	/*background-color: #999999;*/
 }
 
@@ -885,6 +889,8 @@ bottom_right{
 .vocal-speak-panel {
 	width: 100%;
 	max-width: 2500px;
+	flex-direction: column;
+	gap: 10px;
 }
 
 .vocal-side-panel {

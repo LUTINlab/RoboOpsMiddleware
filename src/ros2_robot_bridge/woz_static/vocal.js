@@ -48,7 +48,7 @@ var VOICE_COMMANDS = [
 var mediaRecorder = null;
 var audioChunks = [];
 var isRecording = false;
-var currentMode = 'repeat';
+var currentMode = 'speak';
 var currentSpeed = parseFloat(localStorage.getItem('woz_vocal_speed') || '0.5');
 var currentPitch = parseInt(localStorage.getItem('woz_vocal_pitch') || '100', 10);
 var currentRate = parseInt(localStorage.getItem('woz_vocal_rate') || '100', 10);
@@ -272,6 +272,7 @@ function setStatus(type, msg) {
 }
 
 function onLoad() {
+	setMode('speak');
 	if (!navigator.mediaDevices || !window.MediaRecorder) {
 		setStatus('error', 'Navigateur non supporté pour l\'audio.');
 		document.getElementById('btn-mic').disabled = true;
