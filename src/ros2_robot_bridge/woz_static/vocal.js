@@ -314,6 +314,7 @@ function onLoad() {
 			localStorage.setItem(PRESETS_KEY, JSON.stringify(serverPresets));
 			refreshTextList();
 			refreshPresetList();
+			if (cb) cb();
 		});
 	}
 	function refreshTextList(selected) {
@@ -358,7 +359,7 @@ function onLoad() {
 			setStatus('idle', 'Texte " ' + name + ' " chargé');
 		};
 		if (savedTexts[name] !== undefined) { apply(); return; }
-		fetchSaved();
+		fetchSaved(apply);
 	});
 
 	document.getElementById('btn-preset-save').addEventListener('click', function () {
@@ -369,7 +370,7 @@ function onLoad() {
 		setStatus('idle', 'Preset « ' + name + ' » enregistré');
 		$.ajax({
 			url: WOZ_BASE + '/woz_texts', type: 'POST', contentType: 'application/json',
-			data: JSON.stringify({ 'presets': serverPresets }),
+			data: JSON.stringify({ presets: serverPresets }),
 			success: function () {
 				localStorage.setItem(PRESETS_KEY, JSON.stringify(serverPresets));
 				setStatus('idle', 'Preset "' + name + ' " enregistré');

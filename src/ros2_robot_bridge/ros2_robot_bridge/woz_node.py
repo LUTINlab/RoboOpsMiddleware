@@ -81,9 +81,18 @@ def _load_texts():
     if isinstance(data, dict) and 'texts' in data:
         return {'texts': data.get('texts') or {},
                 'presets': data.get('presets') or {}}
+    if not isinstance(data, dict):
+        return {'texts': {}, 'presets': {}}
+    texts = data.get('texts') if isinstance(data.get('texts'), dict) else {}
+    presets = data.get('presets') if isinstance(
+        data.get('presets'), dict) else {}
+    for key, value in data.items():
+        if key not in ('texts', 'presets') and isinstance(value, str):
+            texts.setdefault(key, value)
+    return {'texts': texts, 'presets': presets}
 
 
-def _store_theatre_data(data):
+def _store_texts(data):
     tmp = _TEXTS_PATH + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
@@ -1127,7 +1136,7 @@ def _register_routes(app: 'Flask', node: WozNode):
                 with _texts_lock:
                     data = _load_texts()
                     data['presets'] = presets
-                    _store_theatre_data(data)
+                    _store_texts(data)
                 return jsonify({'ok': True})
             name = str(payload.get('name', '')).strip()
             text = str(payload.get('text', ''))
@@ -1136,8 +1145,8 @@ def _register_routes(app: 'Flask', node: WozNode):
 
             with _texts_lock:
                 data = _load_texts()
-                data[name] = text
-                _store_theatre_data(data)
+                data['texts'][name] = text
+                _store_texts(data)
             return jsonify({'ok': True})
         return jsonify(_load_texts())
 
