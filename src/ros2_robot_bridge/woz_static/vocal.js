@@ -120,6 +120,8 @@ function setMode(mode) {
 	document.getElementById('speak-panel').style.display = speak ? 'flex' : 'none';
 	document.getElementById('btn-mic').style.display = speak ? 'none' : '';
 	document.getElementById('interim-text').style.display = speak ? 'none' : '';
+	document.getElementById('body-left').style.display = speak ? '' : 'none';
+	document.getElementById('body-right').style.display = speak ? '' : 'none';
 	var desc = document.getElementById('mode-desc-repeat');
 	if (desc) desc.style.display = mode === 'repeat' ? '' : 'none';
 }
@@ -315,6 +317,10 @@ function onLoad() {
 			refreshTextList();
 			refreshPresetList();
 			if (cb) cb();
+		}).fail(function (xhr) {
+			var msg = (xhr.responseJSON && xhr.responseJSON.error) ||
+				('Erreur ' + xhr.status + ' : chargement des textes impossible');
+			setStatus('error', msg);
 		});
 	}
 	function refreshTextList(selected) {
@@ -361,6 +367,7 @@ function onLoad() {
 		if (savedTexts[name] !== undefined) { apply(); return; }
 		fetchSaved(apply);
 	});
+	fetchSaved();
 
 	document.getElementById('btn-preset-save').addEventListener('click', function () {
 		var name = tagName(document.getElementById('preset-name').value);
