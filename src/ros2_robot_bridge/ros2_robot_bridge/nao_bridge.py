@@ -256,6 +256,17 @@ class NaoBridge(RobotBridge):
             except Exception:
                 pass
 
+            try:
+                speaking = session.service("ALSpeakingMovement")
+                speaking.setEnabled(True)
+                speaking.setMode("contextual")
+                self.get_logger().info(
+                    f"[NaoBridge] ALSpeakingMovement enabled "
+                    f"({speaking.getMode()}).")
+            except Exception as exc:
+                self.get_logger().warning(
+                    f"[NaoBridge] ALSpeakingMovement unavailable: {exc}")
+
             # Wake up des moteurs pour que le robot soit prêt dès la connexion
             # établie
             try:
