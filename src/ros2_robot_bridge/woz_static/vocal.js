@@ -92,7 +92,7 @@ function appliquerPreset() {
 	var tag = '<' + name + '>';
 	box.setRangeText(tag, start, start, 'end');
 	box.focus();
-	box.setSelectionRange(start + tag.length, end + tag.lenth);
+	box.setSelectionRange(start + tag.length, start + tag.length);
 }
 
 function refreshPresetList(selected) {
@@ -287,15 +287,6 @@ function onLoad() {
 	});
 	document.getElementById('btn-apply-preset').addEventListener('click', appliquerPreset);
 
-	function bindSlider(sliderId, valueId, storageKey, setter) {
-		var s = document.getElementById(sliderId), v = document.getElementById(valueId);
-		s.addEventListener('input', function () {
-			var n = parseInt(s.value, 10);
-			v.textContent = n;
-			localStorage.setItem(storageKey, String(n));
-			setter(n);
-		});
-	}
 	setVoice({ pitch: currentPitch, rate: currentRate, volume: currentVolume });
 	['pitch', 'rate', 'volume'].forEach(function (k) {
 		document.getElementById(k + '-slider').addEventListener('input', function () {
