@@ -93,6 +93,7 @@ class NaoBridge(RobotBridge):
         self._leds_proxy = None
         self._motion_proxy = None
         self._tts_proxy = None
+        self._anim_proxy = None
         self._behavior_proxy = None
 
         # behaviors NAOqi en cours (plusieurs possibles en mode PARALLEL)
@@ -234,6 +235,12 @@ class NaoBridge(RobotBridge):
             self._tts_proxy = session.service("ALTextToSpeech")
             self._behavior_proxy = session.service("ALBehaviorManager")
             self._audio_proxy = session.service("ALAudioDevice")
+            try:
+                self._anim_proxy = session.service("ALAnimatedSpeech")
+            except Exception as exc:
+                self._anim_proxy = None
+                self.log_warning(
+                    f"[NaoBridge] ALAnimatedSpeech non disponible: {exc}")
 
             # Nettoye tous la queue de TTS des sessions précédentes
             try:
@@ -425,7 +432,12 @@ class NaoBridge(RobotBridge):
         try:
             self._tts_proxy.setLanguage(naoqi_lang)
             # bloquant ; stopAll() le débloque
-            self._tts_proxy.say(msg.text)
+            if self._anim_proxy is not None:
+                self._anim_proxy.say(
+                    msg.text, {"bodyLanguageMode": "contextual"}
+                )
+            else:
+                self._tts_proxy.say(msg.text)
         except Exception as exc:
             # exception attendue après interrupt()
             if cancel.is_set():
