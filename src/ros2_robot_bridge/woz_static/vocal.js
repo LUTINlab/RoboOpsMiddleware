@@ -54,6 +54,9 @@ var currentPitch = parseInt(localStorage.getItem('woz_vocal_pitch') || '100', 10
 var currentRate = parseInt(localStorage.getItem('woz_vocal_rate') || '100', 10);
 var currentVolume = parseInt(localStorage.getItem('woz_vocal_volume') || '80', 10);
 var PRESETS_KEY = 'woz_vocal_presets';
+var savedTexts = {};
+var serverPresets = {};
+try { serverPresets = JSON.parse(localStorage.getItem(PRESETS_KEY)) || {}; } catch (e) { }
 
 function speakPayload(text) {
 	return { speak_text: text, pitch: currentPitch, rate: currentRate, volume: currentVolume };
@@ -77,7 +80,7 @@ function setVoice(v) {
 }
 
 function loadPreset() {
-	try { return JSON.parse(localStorage.getItem(PRESETS_KEY)) || {}; } catch (e) { return {}; }
+	return serverPresets;
 }
 
 function tagName(name) {
@@ -303,7 +306,16 @@ function onLoad() {
 		document.getElementById('preset-name').value = name;
 	});
 
-	var savedTexts = {};
+	function fetchSaved(cb) {
+		$.getJSON(WOZ_BASE + '/woz_texts', function (data) {
+			data = data || {};
+			savedTexts = data.texts || {};
+			serverPresets = data.presets || {};
+			localStorage.setItem(PRESETS_KEY, JSON.stringify(serverPresets));
+			refreshTextList();
+			refreshPresetList();
+		});
+	}
 	function refreshTextList(selected) {
 		var sel = document.getElementById('text-select');
 		sel.innerHTML = '<option value=""> -Texte- </option>';
@@ -314,13 +326,6 @@ function onLoad() {
 			sel.appendChild(o);
 		});
 		sel.value = selected || '';
-	}
-	function fetchSavedTexts(cb) {
-		$.getJSON(WOZ_BASE + '/woz_texts', function (data) {
-			savedTexts = data || {};
-			refreshTextList();
-			if (cb) cb();
-		});
 	}
 
 	document.getElementById('btn-text-save').addEventListener('click', function () {
@@ -353,26 +358,41 @@ function onLoad() {
 			setStatus('idle', 'Texte " ' + name + ' " chargé');
 		};
 		if (savedTexts[name] !== undefined) { apply(); return; }
-		fetchSavedTexts();
+		fetchSaved();
 	});
 
 	document.getElementById('btn-preset-save').addEventListener('click', function () {
 		var name = tagName(document.getElementById('preset-name').value);
 		if (!name) { setStatus('error', 'Donnez un nom au preset.'); return; }
-		var presets = loadPreset();
-		presets[name] = readSliders();
-		localStorage.setItem(PRESETS_KEY, JSON.stringify(presets));
+		serverPresets[name] = readSliders();
 		refreshPresetList(name);
 		setStatus('idle', 'Preset « ' + name + ' » enregistré');
+		$.ajax({
+			url: WOZ_BASE + '/woz_texts', type: 'POST', contentType: 'application/json',
+			data: JSON.stringify({ 'presets': serverPresets }),
+			success: function () {
+				localStorage.setItem(PRESETS_KEY, JSON.stringify(serverPresets));
+				setStatus('idle', 'Preset "' + name + ' " enregistré');
+			},
+			error: function (xhr) {
+				var msg = (xhr.responseJSON && xhr.responseJSON.error) || 'Erreur serveur';
+				setStatus('error', msg);
+				delete serverPresets[name];
+				refreshPresetList();
+			}
+		});
 	});
 	document.getElementById('btn-preset-delete').addEventListener('click', function () {
 		var name = document.getElementById('preset-select').value;
 		if (!name || !confirm('Supprimer le preset « ' + name + ' » ?')) return;
-		var presets = loadPreset();
-		delete presets[name];
-		localStorage.setItem(PRESETS_KEY, JSON.stringify(presets));
+		delete serverPresets[name];
+		localStorage.setItem(PRESETS_KEY, JSON.stringify(serverPresets));
 		refreshPresetList();
 		document.getElementById('preset-name').value = '';
+		$.ajax({
+			url: WOZ_BASE + '/woz_texts', type: 'POST', contentType: 'application/json',
+			data: JSON.stringify({ presets: serverPresets })
+		});
 	});
 
 	// Ouverture d'un .txt

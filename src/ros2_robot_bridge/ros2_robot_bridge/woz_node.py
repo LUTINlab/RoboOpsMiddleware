@@ -75,15 +75,18 @@ _texts_lock = threading.Lock()
 def _load_texts():
     try:
         with open(_TEXTS_PATH, 'r', encoding='utf-8') as f:
-            return json.load(f)
+            data = json.load(f)
     except (OSError, ValueError):
-        return {}
+        return {'texts': {}, 'presets': {}}
+    if isinstance(data, dict) and 'texts' in data:
+        return {'texts': data.get('texts') or {},
+                'presets': data.get('presets') or {}}
 
 
-def _store_texts(texts):
+def _store_theatre_data(data):
     tmp = _TEXTS_PATH + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:
-        json.dump(texts, f, ensure_ascii=False, indent=1)
+        json.dump(data, f, ensure_ascii=False, indent=1)
     os.replace(tmp, _TEXTS_PATH)
 
 
@@ -1115,17 +1118,26 @@ def _register_routes(app: 'Flask', node: WozNode):
     def robot_woz_texts(rid):
         if not _session_ok(rid):
             return jsonify({'error': 'not logged in'}), 403
-        if request.methods == 'POST':
+        if request.method == 'POST':
             payload = request.get_json(silent=True) or {}
+            if 'presets' in payload:
+                presets = payload.get('presets')
+                if not isinstance(presets, dict):
+                    return jsonify({'error': 'presets invalides'}), 400
+                with _texts_lock:
+                    data = _load_texts()
+                    data['presets'] = presets
+                    _store_theatre_data(data)
+                return jsonify({'ok': True})
             name = str(payload.get('name', '')).strip()
             text = str(payload.get('text', ''))
             if not name:
                 return jsonify({'error': 'nom manquant'}), 400
 
             with _texts_lock:
-                texts = _load_texts()
-                texts[name] = text
-                _store_texts(texts)
+                data = _load_texts()
+                data[name] = text
+                _store_theatre_data(data)
             return jsonify({'ok': True})
         return jsonify(_load_texts())
 

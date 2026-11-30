@@ -84,11 +84,12 @@
 					</label>
 					<button id="btn-apply-preset" class="vocal-mode-btn">🎨 Appliquer le preset à la sélection</button>
 					<div class="vocal-text-row">
-						<select id="text-name" class="vocal-preset-select"><option value=""> -Texte- </option></select>
-						<input id="text-name" class="vocal-preset-select" type="text" placeholder="Nom du texte" />					<textarea id="speak-text" class="vocal-speak-text" rows="3" placeholder="Texte à faire dire au robot… (Ctrl+Entrée pour envoyer)"></textarea>
-						<button id="btn-preset-save" class="vocal-mode-btn" title="Enregistrer le texte">💾</button>
-						<button id="btn-text-load" class="vocal-speak-text" title="Charger le texte">📂</button>
+						<select id="text-select" class="vocal-preset-select"><option value=""> -Texte- </option></select>
+						<input id="text-name" class="vocal-preset-name" type="text" placeholder="Nom du texte" />					
+						<button id="btn-text-save" class="vocal-mode-btn" title="Enregistrer le texte">💾</button>
+						<button id="btn-text-load" class="vocal-mode-btn" title="Charger le texte">📂</button>
 					</div>
+					<textarea id="speak-text" class="vocal-speak-text" rows="3" placeholder="Texte à faire dire au robot… (Ctrl+Entrée pour envoyer)"></textarea>
 					<button id="btn-speak" class="vocal-mode-btn vocal-mode-btn--on">Envoyer</button>
 				</div>
 
