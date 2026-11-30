@@ -344,7 +344,10 @@ function onLoad() {
 		var text = box.value.trim();
 		if (!text) return;
 		addToHistory(text);
-		sendPost(speakPayload(text));
+		var payload = speakPayload(text);
+		payload.parse = true;
+		payload.presets = loadPreset();
+		sendPost(payload);
 		setStatus('idle', '« ' + text + ' »');
 	}
 	document.getElementById('btn-speak').addEventListener('click', envoyerTexte);
