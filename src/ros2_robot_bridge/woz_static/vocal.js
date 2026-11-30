@@ -81,7 +81,7 @@ function loadPreset() {
 }
 
 function tagName(name) {
-	return name.toLowerCase().trim().replace(/\s+/g, '_').replace(/[\p{L}\p{N}_]/gu, '');
+	return name.toLowerCase().trim().replace(/\s+/g, '_').replace(/[^\p{L}\p{N}_]/gu, '');
 }
 
 function appliquerPreset() {
@@ -205,7 +205,10 @@ function normalize(s) {
 function dispatch(text) {
 	addToHistory(text);
 	if (currentMode === 'repeat') {
-		sendPost(speakPayload(text));
+		var payload = speakPayload(text);
+		payload.parse = true;
+		payload.presets = loadPreset();
+		sendPost(payload);
 		setStatus('idle', '« ' + text + ' »');
 		return;
 	}
@@ -226,7 +229,10 @@ function dispatch(text) {
 		if (matched) break;
 	}
 	if (!matched) {
-		sendPost(speakPayload(text));
+		var payload = speakPayload(text);
+		payload.parse = true;
+		payload.presets = loadPreset();
+		sendPost(payload);
 		setStatus('idle', '? « ' + text + ' » → répété');
 	}
 }
@@ -234,7 +240,11 @@ function dispatch(text) {
 function sendPost(payload) {
 	$.ajax({
 		url: WOZ_BASE + '/woz', type: 'POST', contentType: 'application/json',
-		data: JSON.stringify(payload)
+		data: JSON.stringify(payload),
+		error: function (xhr) {
+			var msg = (xhr.responseJSON && xhr.responseJSON.error) || 'Erreur serveur';
+			setStatus('error', msg);
+		}
 	});
 }
 

@@ -27,6 +27,7 @@ from ros2_robot_bridge.base_bridge import (
 from ros2_robot_bridge.nao_bridge import NaoBridge
 from ros2_robot_bridge.qt_bridge import QTBridge
 from ros2_robot_bridge.action import ExecuteCommand
+from ros2_robot_bridge.story_parser import convertir_texte
 from rclpy.action import ActionClient
 
 try:
@@ -1009,6 +1010,11 @@ def _register_routes(app: 'Flask', node: WozNode):
 
         if 'speak_text' in payload:
             text = str(payload['speak_text'])
+            if payload.get('parse'):
+                try:
+                    text = convertir_texte(text, payload.get('presets') or {})
+                except ValueError as exc:
+                    return jsonify({'error': str(exc)}), 400
             pitch = max(50, min(200, int(payload.get('pitch', 100))))
             rate = max(50, min(400, int(payload.get('rate', 100))))
             volume = max(0, min(100, int(payload.get('volume', 80))))
