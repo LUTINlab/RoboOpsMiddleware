@@ -1008,8 +1008,16 @@ def _register_routes(app: 'Flask', node: WozNode):
             return jsonify({})
 
         if 'speak_text' in payload:
-            session.exec_cmd(action='speak', mode=mode, text=str(
-                payload['speak_text']), language=session.language)
+            text = str(payload['speak_text'])
+            pitch = max(50, min(200, int(payload.get('pitch', 100))))
+            rate = max(50, min(400, int(payload.get('rate', 100))))
+            tags = ''
+            if pitch != 100:
+                tags += '\\vct=%d\\ ' % pitch
+            if rate != 100:
+                tags += '\\rspd=%d\\ ' % rate
+            session.exec_cmd(action='speak', mode=mode, text=tags + text,
+                             language=session.language)
             return jsonify({})
 
         if 'emotion' in payload and 'command' not in payload and 'walk' not in payload:

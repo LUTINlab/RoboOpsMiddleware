@@ -50,6 +50,25 @@ var audioChunks = [];
 var isRecording = false;
 var currentMode = 'repeat';
 var currentSpeed = parseFloat(localStorage.getItem('woz_vocal_speed') || '0.5');
+var currentPitch = parseInt(localStorage.getItem('woz_vocal_pitch') || '100', 10);
+var currentRate = parseInt(localStorage.getItem('woz_vocal_rate') || '100', 10);
+
+function speakPayload(text) {
+	return { speak_text: text, pitch: currentPitch, rate: currentRate };
+}
+
+function setMode(mode) {
+	currentMode = mode;
+	['repeat', 'command', 'speak'].forEach(function (m) {
+		document.getElementById('mode-' + m).classList.toggle('vocal-mode-btn--on', m === mode);
+	});
+	var speak = mode === 'speak';
+	document.getElementById('speak-panel').style.display = speak ? 'flex' : 'none';
+	document.getElementById('btn-mic').style.display = speak ? 'none' : '';
+	document.getElementById('interim-text').style.display = speak ? 'none' : '';
+	var desc = document.getElementById('mode-desc-repeat');
+	if (desc) desc.style.display = mode === 'repeat' ? '' : 'none';
+}
 
 function startRecording() {
 	navigator.mediaDevices.getUserMedia({ audio: true })
@@ -135,7 +154,7 @@ function normalize(s) {
 function dispatch(text) {
 	addToHistory(text);
 	if (currentMode === 'repeat') {
-		sendPost({ speak_text: text });
+		sendPost({ speak_text: text, pitch: currentPitch });
 		setStatus('idle', '« ' + text + ' »');
 		return;
 	}
@@ -156,7 +175,7 @@ function dispatch(text) {
 		if (matched) break;
 	}
 	if (!matched) {
-		sendPost({ speak_text: text });
+		sendPost({ speak_text: text, pitch: currentPitch });
 		setStatus('idle', '? « ' + text + ' » → répété');
 	}
 }
@@ -173,7 +192,7 @@ function addToHistory(text) {
 	var entry = document.createElement('div');
 	entry.className = 'vocal-history-entry';
 	var time = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-	var icon = currentMode === 'repeat' ? '🔊' : '🤖';
+	var icon = { repeat: '🔊', command: '🤖', speak: '💬' }[currentMode];
 	entry.innerHTML = '<span class="vocal-time">' + time + '</span>' +
 		'<span class="vocal-mode-icon">' + icon + '</span>' +
 		'<span class="vocal-text">' + text + '</span>';
@@ -205,6 +224,17 @@ function onLoad() {
 		localStorage.setItem('woz_vocal_speed', String(currentSpeed));
 	});
 
+	var pitchSlider = document.getElementById('pitch-slider');
+	var pitchDisplay = document.getElementById('pitch-value');
+	pitchSlider.value = currentPitch;
+	pitchDisplay.textContent = currentPitch;
+	pitchSlider.addEventListener('input', function () {
+		currentPitch = parseInt(pitchSlider.value, 10);
+		pitchDisplay.textContent = currentPitch;
+		localStorage.setItem('woz_vocal_pitch', String(currentPitch));
+	});
+
+
 	document.getElementById('btn-mic').addEventListener('click', function () {
 		if (isRecording) {
 			stopRecording();
@@ -213,15 +243,36 @@ function onLoad() {
 		}
 	});
 
-	document.getElementById('mode-repeat').addEventListener('click', function () {
-		currentMode = 'repeat';
-		document.getElementById('mode-repeat').classList.add('vocal-mode-btn--on');
-		document.getElementById('mode-command').classList.remove('vocal-mode-btn--on');
+	['repeat', 'command', 'speak'].forEach(function (m) {
+		document.getElementById('mode-' + m).addEventListener('click', function () { setMode(m); });
 	});
 
-	document.getElementById('mode-command').addEventListener('click', function () {
-		currentMode = 'command';
-		document.getElementById('mode-command').classList.add('vocal-mode-btn--on');
-		document.getElementById('mode-repeat').classList.remove('vocal-mode-btn--on');
+	function bindSlider(sliderId, valueId, storageKey, setter) {
+		var s = document.getElementById(sliderId), v = document.getElementById(valueId);
+		s.addEventListener('input', function () {
+			var n = parseInt(s.value, 10);
+			v.textContent = n;
+			localStorage.setItem(storageKey, String(n));
+			setter(n);
+		});
+	}
+	document.getElementById('pitch-slider').value = currentPitch;
+	document.getElementById('pitch-value').textContent = currentPitch;
+	document.getElementById('rate-slider').value = currentRate;
+	document.getElementById('rate-value').textContent = currentRate;
+	bindSlider('pitch-slider', 'pitch-value', 'woz_vocal_pitch', function (n) { currentPitch = n; });
+	bindSlider('rate-slider', 'rate-value', 'woz_vocal_rate', function (n) { currentRate = n; });
+
+	function envoyerTexte() {
+		var box = document.getElementById('speak-text');
+		var text = box.value.trim();
+		if (!text) return;
+		addToHistory(text);
+		sendPost(speakPayload(text));
+		setStatus('idle', '« ' + text + ' »');
+	}
+	document.getElementById('btn-speak').addEventListener('click', envoyerTexte);
+	document.getElementById('speak-text').addEventListener('keydown', function (e) {
+		if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); envoyerTexte(); }
 	});
 }

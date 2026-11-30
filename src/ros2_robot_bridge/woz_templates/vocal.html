@@ -40,6 +40,7 @@
             <div class="vocal-container">
 
                 <div class="vocal-mode-row">
+					<button id="mode-speak" class="vocal-mode-btn">💬 Parler</button>
                     <button id="mode-repeat" class="vocal-mode-btn vocal-mode-btn--on">🔊 Répéter</button>
                     <button id="mode-command" class="vocal-mode-btn">🤖 Commander</button>
                 </div>
@@ -56,11 +57,25 @@
                 <div id="vocal-status" class="vocal-status vocal-status--idle">Prêt</div>
                 <div id="interim-text" class="vocal-interim"></div>
 
-                <div class="vocal-speed-row">
-                    <span class="vocal-speed-label">Vitesse</span>
-                    <input id="speed-slider" class="vocal-speed-slider" type="range" min="0.1" max="1.0" step="0.05" value="0.5" />
-                    <span class="vocal-speed-value" id="speed-value">0.50</span>
-                </div>
+				<div class="vocal-speed-row">
+					<span class="vocal-speed-label">Hauteur</span>
+					<input id="pitch-slider" class="vocal-speed-slider" type="range" min="50" max="200" step="5" value="100" />
+					<span class="vocal-speed-value" id="pitch-value">100</span>
+				</div>
+				<div id="speak-panel" class="vocal-speak-panel" style="display:none">
+					<div class="vocal-speed-row">
+						<span class="vocal-speed-label">Hauteur</span>
+						<input id="pitch-slider" class="vocal-speed-slider" type="range" min="50" max="200" step="5" value="100" />
+						<span class="vocal-speed-value" id="pitch-value">100</span>
+					</div>
+					<div class="vocal-speed-row">
+						<span class="vocal-speed-label">Débit</span>
+						<input id="rate-slider" class="vocal-speed-slider" type="range" min="50" max="200" step="5" value="100" />
+						<span class="vocal-speed-value" id="rate-value">100</span>
+					</div>
+					<textarea id="speak-text" class="vocal-speak-text" rows="3" placeholder="Texte à faire dire au robot… (Ctrl+Entrée pour envoyer)"></textarea>
+					<button id="btn-speak" class="vocal-mode-btn vocal-mode-btn--on">Envoyer</button>
+				</div>
 
                 <div id="history" class="vocal-history"></div>
 

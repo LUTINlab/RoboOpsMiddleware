@@ -882,6 +882,30 @@ bottom_right{
     cursor: pointer;
 }
 
+.vocal-speak-panel {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	max-width: 400px
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	max-width: 400px;
+}
+
+.vocal-speak-text {
+	width: 100%;
+	box-sizing: border-box;
+	font-size: 14px;
+	padding: 8px;
+	resize: vertical;
+}
+#pitch-value, #rate-value { width: 40px; }
+
 .vocal-speed-value {
     font-size: 13px;
     font-weight: bold;

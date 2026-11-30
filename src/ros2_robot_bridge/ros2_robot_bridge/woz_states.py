@@ -429,15 +429,15 @@ states = { 'begin': ( {}, [('time', 1, 'choice')]),
                 'drole': ( {'e':'QT/one_eye_wink', 'g':'QT/laugh', 's': "C’est drôle !   "}, [('time', 1, 'choice')]),
                 'mignon': ( {'e':'QT/shy', 'g':'QT/kiss', 's': " Qu’il est mignon !"}, [('time', 1, 'choice')]),
 
-                '_bravo': ( {'e':'QT/happy', 'g':'QT/happy', 's':random.choice([ " Bravo !  ", "Très bien !", "Génial !"])}, [('time', 1, 'choice')]),
+                '_bravo': ( {'e':'QT/happy', 'g':'QT/happy', 's':[ " Bravo !  ", "Très bien !", "Génial !"]}, [('time', 1, 'choice')]),
                 'tres_fort': ( {'e':'QT/happy', 'g':'QT/handclap', 's': " « Tu es très fort child_name !"}, [('time', 1, 'choice')]),
-                'imites_bien': ( {'e':'QT/surprise', 'g':'QT/handclap', 's': random.choice(["Tu l’imites trés bien !", "Quelle bonne imitation !", "On devine tout de suite !"])}, [('time', 1, 'choice')]),
+                'imites_bien': ( {'e':'QT/surprise', 'g':'QT/handclap', 's': ["Tu l’imites trés bien !", "Quelle bonne imitation !", "On devine tout de suite !"]}, [('time', 1, 'choice')]),
                 
                 'reflechis': ( {'e':'', 'g':'QT/neutral', 's': "~Prends ton temps, réfléchis  "}, [('time', 1, 'choice')]),
                 'tes_parents': ( {'e':'', 'g':'QT/neutral', 's': "~Demande un conseil à tes parents ! "}, [('time', 1, 'choice')]),
                 'essaye_encore': ( {'e':'', 'g':'QT/challenge', 's': "~Essaye encore une fois, tu peux réussir  "}, [('time', 1, 'choice')]),
                 'un_autre': ( {'e':'QT/confused', 'g':'QT/confused', 's': "  Celui là est difficile c’est vrai, essaye un autre  "}, [('time', 1, 'choice')]),
-                'on_reprend': ( {'e':'', 'g':'QT/challenge', 's': random.choice(["~On reprend ?", "~On peut reprendre ?"])}, [('time', 1, 'choice')]),
+                'on_reprend': ( {'e':'', 'g':'QT/challenge', 's': ["~On reprend ?", "~On peut reprendre ?"]}, [('time', 1, 'choice')]),
      
                     
                     # 2- travail manuel : patte a modeler
@@ -467,14 +467,14 @@ states = { 'begin': ( {}, [('time', 1, 'choice')]),
                 'le_toit':( {'e':'', 'g':'', 's': "~Il est temps de construire le toit "}, [('time', 1, 'choice')]),     
                 'la_porte':( {'e':'', 'g':'', 's': "~Et maintenant nous fermons la cabane avec une porte "}, [('time', 2, 'choice')]),     
                     # feliciter et/ou encourager , commenter ...
-                'genial':( {'e':'QT/happy', 'g':'QT/happy', 's': random.choice(["Bravo !", "Très bien !", "Génial !"])}, [('time', 1, 'choice')]),     
+                'genial':( {'e':'QT/happy', 'g':'QT/happy', 's':["Bravo !", "Très bien !", "Génial !"]}, [('time', 1, 'choice')]),     
                 'c_joli':( {'e':'QT/happy', 'g':'QT/kiss', 's': "C’est joli ! "}, [('time', 1, 'choice')]),     
                 'reussi':( {'e':'QT/happy', 'g':'QT/handclap', 's': "C’est vraiment réussi ! "}, [('time', 1, 'choice')]),
-                'sors_bien':( {'e':'', 'g':'QT/yes', 's': random.choice(["~Tu t’en sors bien ! ", "~C’est ingénieux ! "])}, [('time', 1, 'choice')]),     
+                'sors_bien':( {'e':'', 'g':'QT/yes', 's': ["~Tu t’en sors bien ! ", "~C’est ingénieux ! "]}, [('time', 1, 'choice')]),     
                 'rapide':( {'e':'QT/surprise', 'g':'', 's': "Tu es rapide !"}, [('time', 1, 'choice')]),     
                      
                 'fais_mieux':( {'e':'', 'g':'', 's': "~Fais de ton mieux  "}, [('time', 1, 'choice')]),     
-                'recommencer':( {'e':'', 'g':'QT/challenge', 's': random.choice(["~Essayes encore une fois, tu peux réussir ", "~Recommence, prends ton temps "])}, [('time', 1, 'choice')]),     
+                'recommencer':( {'e':'', 'g':'QT/challenge', 's': ["~Essayes encore une fois, tu peux réussir ", "~Recommence, prends ton temps "]}, [('time', 1, 'choice')]),     
                 'essaye_un_autre':( {'e':'', 'g':'QT/confused', 's': "~Celui là est difficile, c’est vrai, essaye un autre !"}, [('time', 6, 'choice')]),     
                 'patience':( {'e':'', 'g':'', 's': "~Sois patient, tu vas y arriver "}, [('time', 1, 'choice')]),     
                 'puzzle_debut':( {'e':'', 'g':'QT/so', 's': "~Tu peux commencer par trier les morceaux par couleur, ou, selon les motifs par exemple "}, [('time', 1, 'choice')]),     
@@ -493,7 +493,7 @@ states = { 'begin': ( {}, [('time', 1, 'choice')]),
                 'raconter':( {'e':'', 'g':'QT/show_left', 's': "~Tu veux me raconter ce que tu as fait ? Je suis curieux ! "}, [('time', 1, 'choice')]),
                 'de_belles_choses':( {'e':'QT/showing_smile', 'g':'QT/show_right', 's': "Est ce qu'il s'est passé quelque chose de rigolo ? "}, [('time', 1, 'choice')]),
                 'inquietude':( {'e':'QT/with_a_cold', 'g':'', 's': "Il s’est passé quelque chose qui t’a embêté ? "}, [('time', 1, 'choice')]),
-                'tes_amis':( {'e':'', 'g':'', 's': random.choice(["~Tu as joué avec tes copains ? ", "~Tu t’es amusé avec tes copains ? "])}, [('time', 1, 'choice')]),
+                'tes_amis':( {'e':'', 'g':'', 's': ["~Tu as joué avec tes copains ? ", "~Tu t’es amusé avec tes copains ? "]}, [('time', 1, 'choice')]),
                 
                 'ecole_ennuie':( {'e':'', 'g':'QT/sad', 's': "~Tu ne t’es pas \\pau=50\\ ennuyé à l’école ?"}, [('time', 1, 'choice')]),
                 '_pourquoi':( {'e':'', 'g':'', 's': "~Pourquoi ? "}, [('time', 1, 'choice')]),
@@ -513,14 +513,14 @@ states = { 'begin': ( {}, [('time', 1, 'choice')]),
                 'comment_passe':( {'e':'', 'g':'', 's': "~Comment ça s’est passé?"}, [('time', 1, 'choice')]),
 
                     #  Psychodrame    
-                'surprise':( {'e':'QT/surprise', 'g':'QT/curious', 's': random.choice(["C’est incroyable!", "Incroyable!"])}, [('time', 1, 'choice')]),
-                'peur':( {'e':'QT/afraid', 'g':'fera_mieux', 's': random.choice(["Oh! Quelle peur!", "Oh! J'ai eu peur!"])}, [('time', 1, 'choice')]),
+                'surprise':( {'e':'QT/surprise', 'g':'QT/curious', 's': ["C’est incroyable!", "Incroyable!"]}, [('time', 1, 'choice')]),
+                'peur':( {'e':'QT/afraid', 'g':'fera_mieux', 's': ["Oh! Quelle peur!", "Oh! J'ai eu peur!"]}, [('time', 1, 'choice')]),
                 'degout':( {'e':'QT/disgusted', 'g':'QT/yawn', 's': "\\pau=500\\Ooh! non! "}, [('time', 1, 'choice')]),
                 'en_colere':( {'e':'QT/confused', 'g':'QT/head_scratch', 's': "Je suis en colère!"}, [('time', 1, 'choice')]),
                 'bon_heur':( {'e':'QT/happy_blinking', 'g':'QT/happy', 's': "\\pau=500\\ Youpi !"}, [('time', 1, 'choice')]),
                 '_tristesse':( {'e':'QT/sad', 'g':'QT/thanks', 's': "\\pau=500\\Oh, quelle tristesse!"}, [('time', 1, 'choice')]),
                 '_fatigue':( {'e':'QT/yawn', 'g':'QT/thanks', 's': "#YAWN01# Je suis fatigué"}, [('time', 1, 'choice')]),
-                'confusion':( {'e':'QT/confused', 'g':'QT/touch-head-back', 's': random.choice(["Je ne comprends pas!", "J'ai du mal à comprendre!"])}, [('time', 1, 'choice')]),
+                'confusion':( {'e':'QT/confused', 'g':'QT/touch-head-back', 's': ["Je ne comprends pas!", "J'ai du mal à comprendre!"]}, [('time', 1, 'choice')]),
     
 
                 # Posture shortcuts (theatre.js buttons)
