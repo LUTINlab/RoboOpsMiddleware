@@ -49,27 +49,20 @@ body {
 #body {
 	/*background-color:#cccccc;*/
 	height: 100%;
-	text-align:center;
+	align-items: center;
+	display: flex;
 }
 
-#body-left {
-	width: 30%;
+#body-left, #body-right {
+	width: 35%;
 	height: 100%;
 	float: left;
 	align-items: center;
 	text-align:center;
+	display: flex;
 	/*background-color: #999999;*/
 }
 
-#body-right {
-	width: 30%;
-	height: 100%;
-	float: right;
-	position: relative;
-	align-items: center;
-	text-align:center;
-	/*background-color: #999999;*/
-}
 
 img.bottom_right {
 	position: fixed;
