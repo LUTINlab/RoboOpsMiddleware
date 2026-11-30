@@ -888,7 +888,7 @@ bottom_right{
 	align-items: center;
 	gap: 10px;
 	width: 100%;
-	max-width: 400px
+	max-width: 400px;
 	display: flex;
 	flex-direction: column;
 	align-items: center;

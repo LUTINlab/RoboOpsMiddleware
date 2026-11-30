@@ -1011,7 +1011,7 @@ def _register_routes(app: 'Flask', node: WozNode):
             text = str(payload['speak_text'])
             pitch = max(50, min(200, int(payload.get('pitch', 100))))
             rate = max(50, min(400, int(payload.get('rate', 100))))
-            tags = ''
+            tags = '\\rst\\'
             if pitch != 100:
                 tags += '\\vct=%d\\ ' % pitch
             if rate != 100:

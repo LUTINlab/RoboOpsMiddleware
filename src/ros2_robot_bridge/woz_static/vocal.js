@@ -154,7 +154,7 @@ function normalize(s) {
 function dispatch(text) {
 	addToHistory(text);
 	if (currentMode === 'repeat') {
-		sendPost({ speak_text: text, pitch: currentPitch });
+		sendPost(speakPayload(text));
 		setStatus('idle', '« ' + text + ' »');
 		return;
 	}
@@ -175,7 +175,7 @@ function dispatch(text) {
 		if (matched) break;
 	}
 	if (!matched) {
-		sendPost({ speak_text: text, pitch: currentPitch });
+		sendPost(speakPayload(text));
 		setStatus('idle', '? « ' + text + ' » → répété');
 	}
 }
@@ -214,25 +214,25 @@ function onLoad() {
 	}
 	setStatus('idle', 'Prêt');
 
-	var slider = document.getElementById('speed-slider');
-	var speedDisplay = document.getElementById('speed-value');
-	slider.value = currentSpeed;
-	speedDisplay.textContent = currentSpeed.toFixed(2);
-	slider.addEventListener('input', function () {
-		currentSpeed = parseFloat(slider.value);
-		speedDisplay.textContent = currentSpeed.toFixed(2);
-		localStorage.setItem('woz_vocal_speed', String(currentSpeed));
-	});
-
-	var pitchSlider = document.getElementById('pitch-slider');
-	var pitchDisplay = document.getElementById('pitch-value');
-	pitchSlider.value = currentPitch;
-	pitchDisplay.textContent = currentPitch;
-	pitchSlider.addEventListener('input', function () {
-		currentPitch = parseInt(pitchSlider.value, 10);
-		pitchDisplay.textContent = currentPitch;
-		localStorage.setItem('woz_vocal_pitch', String(currentPitch));
-	});
+	// var slider = document.getElementById('speed-slider');
+	// var speedDisplay = document.getElementById('speed-value');
+	// slider.value = currentSpeed;
+	// speedDisplay.textContent = currentSpeed.toFixed(2);
+	// slider.addEventListener('input', function () {
+	// 	currentSpeed = parseFloat(slider.value);
+	// 	speedDisplay.textContent = currentSpeed.toFixed(2);
+	// 	localStorage.setItem('woz_vocal_speed', String(currentSpeed));
+	// });
+	//
+	// var pitchSlider = document.getElementById('pitch-slider');
+	// var pitchDisplay = document.getElementById('pitch-value');
+	// pitchSlider.value = currentPitch;
+	// pitchDisplay.textContent = currentPitch;
+	// pitchSlider.addEventListener('input', function () {
+	// 	currentPitch = parseInt(pitchSlider.value, 10);
+	// 	pitchDisplay.textContent = currentPitch;
+	// 	localStorage.setItem('woz_vocal_pitch', String(currentPitch));
+	// });
 
 
 	document.getElementById('btn-mic').addEventListener('click', function () {
