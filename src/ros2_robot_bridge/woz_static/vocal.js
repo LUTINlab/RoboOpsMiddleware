@@ -116,7 +116,7 @@ function appliquerPreset() {
 function refreshPresetList(selected) {
 	var sel = document.getElementById('preset-select');
 	sel.innerHTML = '<option value=""> -Preset- </option>';
-	var presets = loadPreset()
+	var presets = loadPreset();;
 	Object.keys(presets).sort().forEach(function (name) {
 		var o = document.createElement('option');
 		o.value = name;
@@ -379,22 +379,6 @@ function insertAtCursor(text) {
 	renderHighlight();
 }
 
-function dropCaret(box, x, y) {
-	if (document.caretRangeFromPoint) {
-		var r = document.caretRangeFromPoint(x, y);
-		if (r && r.startContainer === box) {
-			return r.startOffset;
-		}
-	}
-	if (document.caretPositionFromPoint) {
-		var p = document.caretPositionFromPoint(x, y);
-		if (p && p.offsetNode === box) {
-			return p.offset;
-		}
-	}
-	return null;
-}
-
 function makeVoiceChip(name) {
 	var chip = document.createElement('span');
 	chip.className = 'vocal-voice-chip';
@@ -433,8 +417,10 @@ function renderHighlight() {
 	var box = document.getElementById('speak-text');
 	var pre = document.getElementById('speak-highlight');
 	var html = escapeHtml(box.value);
-	html = html.replace(/&lt;(\w+)&gt;/g, '<span class="hl-tag">&lt;$1&gt;</span>')
-	html = html.replace(/\^start\([^)]*\)|\^stop(?:\([^)]*\))?/g, '<span class="hl-ges">$&</span >');
+	html = html.replace(/&lt;(\w+)&gt;/g, function (m, nom) {
+		return '<span class="hl-tag" style="background:' + voiceColor(nom.toLowerCase()) + ';">&lt;' + nom + '&gt;</span>';
+	});
+	html = html.replace(/\^start\([^)]*\)|\^stop(?:\([^)]*\))?/g, '<span class="hl-ges">$&</span>');
 	pre.innerHTML = html + '\n';
 	pre.scrollTop = box.scrollTop;
 	pre.scrollLeft = box.scrollLeft;
@@ -650,16 +636,8 @@ function onLoad() {
 		e.preventDefault();
 		e.dataTransfer.dropEffect = 'copy';
 	});
-	box.addEventListener('drop', function (e) {
-		e.preventDefault();
-		var tag = e.dataTransfer.getData('text/plain');
-		if (!tag) return;
-		var pos = dropCaret(box, e.clientX, e.clientY);
-		if (pos === null) pos = box.selectionStart || 0;
-		box.value = box.value.slice(0, pos) + tag + box.value.slice(pos);
-		box.focus();
-		box.setSelectionRange(pos + tag.length, pos + tag.length);
-		renderHighlight();
+	box.addEventListener('drop', function () {
+		setTimeout(renderHighlight, 0);
 	});
 	box.addEventListener('scroll', function () {
 		var pre = document.getElementById('speak-highlight');

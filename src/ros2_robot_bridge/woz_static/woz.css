@@ -904,7 +904,7 @@ bottom_right{
 	border: 1px solid #ddd;
 	border-radius: 10px;
 	padding: 12px;
-	margin: 0 8px 0;
+	margin: 0 8px;
 }
 
 .vocal-side-panel .vocal-speed-row,
@@ -924,7 +924,7 @@ bottom_right{
 	.vocal-side-panel { margin: 12px 8px 0; max-width: 480px; }
 }
 
-.vocal-voice-palette{
+.vocal-voice-palette {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 6px;
@@ -974,7 +974,7 @@ bottom_right{
 
 .vocal-speak-text {
 	width: 100%;
-	height: 100%
+	height: 100%;
 	flex: 1;
 	min-height: 260px;
 	box-sizing: border-box;
@@ -994,8 +994,11 @@ bottom_right{
 }
 
 .hl-tag {
-	color: #1565c0;
+	color: #000000;
 	font-weight: bold;
+	border-radius: 4px;
+	padding: 0 3px;
+	margin: 0 1px;
 }
 
 .hl-ges {
