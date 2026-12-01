@@ -59,6 +59,16 @@ var serverPresets = {};
 var behaviors = {};
 var gestureCat = '';
 var gestureSubCat = '';
+var voiceList = [];
+var VOICE_PALETTE = ['#e3f2fd', '#fff9c4', '#ffe0b2', '#ffcdd2', '#e1bee7', '#d7ccc8', '#b2dfdb', '#c8e6c9', '#f8bbd0', '#ffe082'];
+
+function voiceColor(nom) {
+	var h = 0;
+	for (var i = 0; i < nom.length; i++) {
+		h = (h + nom.charCodeAt(i)) % VOICE_PALETTE.length;
+	}
+	return VOICE_PALETTE[h];
+}
 
 try { serverPresets = JSON.parse(localStorage.getItem(PRESETS_KEY)) || {}; } catch (e) { }
 
@@ -114,6 +124,7 @@ function refreshPresetList(selected) {
 		sel.appendChild(o);
 	})
 	sel.value = selected || '';
+	renderVoicePalette();
 }
 
 function setMode(mode) {
@@ -283,7 +294,7 @@ function behaviorTree() {
 		var cat = parts[2];
 		var subcat = parts.length > 4 ? parts[3] : '';
 		if (!tree[cat]) tree[cat] = {};
-		tree[cat][sub] = true;
+		tree[cat][subcat] = true;
 	});
 	return tree;
 }
@@ -357,6 +368,67 @@ function escapeHtml(s) {
 	return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+function insertAtCursor(text) {
+	var box = document.getElementById('speak-text');
+	var start = box.selectionStart || 0;
+	var end = box.selectionEnd || 0;
+	box.value = box.value.slice(0, start) + text + box.value.slice(end);
+	box.focus();
+	var pos = start + text.length;
+	box.setSelectionRange(pos, pos);
+	renderHighlight();
+}
+
+function dropCaret(box, x, y) {
+	if (document.caretRangeFromPoint) {
+		var r = document.caretRangeFromPoint(x, y);
+		if (r && r.startContainer === box) {
+			return r.startOffset;
+		}
+	}
+	if (document.caretPositionFromPoint) {
+		var p = document.caretPositionFromPoint(x, y);
+		if (p && p.offsetNode === box) {
+			return p.offset;
+		}
+	}
+	return null;
+}
+
+function makeVoiceChip(name) {
+	var chip = document.createElement('span');
+	chip.className = 'vocal-voice-chip';
+	chip.textContent = '<' + name + '>';
+	chip.style.background = voiceColor(name.toLowerCase());
+	chip.draggable = true;
+	chip.title = 'Glisser dans le texte, ou cliquer pour insérer au curseur';
+	chip.addEventListener('dragstart', function (e) {
+		e.dataTransfer.setData('text/plain', '<' + name + '>');
+		e.dataTransfer.effectAllowed = 'copy';
+	});
+	chip.addEventListener('click', function () {
+		insertAtCursor('<' + name + '>');
+	});
+	return chip;
+}
+
+function renderVoicePalette() {
+	var pal = document.getElementById('voice-palette');
+	pal.innerHTML = '';
+	voiceList.concat(Object.keys(serverPresets)).sort().forEach(function (name) {
+		pal.appendChild(makeVoiceChip(name));
+	});
+}
+
+function fetchVoices() {
+	$.getJSON(WOZ_BASE + '/woz_voices', function (data) {
+		voiceList = (data && data.voices) || [];
+		renderVoicePalette();
+	}).fail(function (xhr) {
+		setStatus('error', 'Erreur ' + xhr.status + ' : chargement des voix impossible');
+	});
+}
+
 function renderHighlight() {
 	var box = document.getElementById('speak-text');
 	var pre = document.getElementById('speak-highlight');
@@ -392,6 +464,7 @@ function insertGeste(name) {
 function onLoad() {
 	setMode('speak');
 	fetchBehaviors();
+	fetchVoices();
 	if (!navigator.mediaDevices || !window.MediaRecorder) {
 		setStatus('error', 'Navigateur non supporté pour l\'audio.');
 		document.getElementById('btn-mic').disabled = true;
@@ -568,11 +641,27 @@ function onLoad() {
 		setStatus('idle', '« ' + text + ' »');
 	}
 	document.getElementById('btn-speak').addEventListener('click', envoyerTexte);
-	document.getElementById('speak-text').addEventListener('keydown', function (e) {
+	var box = document.getElementById('speak-text');
+	box.addEventListener('keydown', function (e) {
 		if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); envoyerTexte(); }
 	});
-	document.getElementById('speak-text').addEventListener('input', renderHighlight);
-	document.getElementById('speak-text').addEventListener('scroll', function () {
+	box.addEventListener('input', renderHighlight);
+	box.addEventListener('dragover', function (e) {
+		e.preventDefault();
+		e.dataTransfer.dropEffect = 'copy';
+	});
+	box.addEventListener('drop', function (e) {
+		e.preventDefault();
+		var tag = e.dataTransfer.getData('text/plain');
+		if (!tag) return;
+		var pos = dropCaret(box, e.clientX, e.clientY);
+		if (pos === null) pos = box.selectionStart || 0;
+		box.value = box.value.slice(0, pos) + tag + box.value.slice(pos);
+		box.focus();
+		box.setSelectionRange(pos + tag.length, pos + tag.length);
+		renderHighlight();
+	});
+	box.addEventListener('scroll', function () {
 		var pre = document.getElementById('speak-highlight');
 		pre.scrollTop = this.scrollTop;
 		pre.scrollLeft = this.scrollLeft;

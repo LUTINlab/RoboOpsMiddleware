@@ -30,7 +30,7 @@ from ros2_robot_bridge.base_bridge import (
 from ros2_robot_bridge.nao_bridge import NaoBridge
 from ros2_robot_bridge.nao_tables import BEHAVIORS
 from ros2_robot_bridge.qt_bridge import QTBridge
-from ros2_robot_bridge.story_parser import convertir_texte
+from ros2_robot_bridge.story_parser import convertir_texte, CHARACTERS
 
 try:
     from rclpy.parameter import Parameter
@@ -1157,6 +1157,12 @@ def _register_routes(app: 'Flask', node: WozNode):
         if not _session_ok(rid):
             return jsonify({'error': 'not logged in'}), 403
         return jsonify({'behaviors': BEHAVIORS})
+
+    @app.route('/r/<int:rid>/woz_behaviors', methods=['GET'])
+    def robot_woz_voices(rid):
+        if not _session_ok(rid):
+            return jsonify({'error': 'not logged in'}), 403
+        return jsonify({'voices': sorted(CHARACTERS.keys())})
 
     @app.route('/r/<int:rid>/woz_transcribe', methods=['POST'])
     def robot_transcribe(rid):

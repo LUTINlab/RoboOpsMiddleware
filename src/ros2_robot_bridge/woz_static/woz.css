@@ -924,6 +924,24 @@ bottom_right{
 	.vocal-side-panel { margin: 12px 8px 0; max-width: 480px; }
 }
 
+.vocal-voice-palette{
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	width: 100%;
+}
+
+.vocal-voice-chip {
+	padding: 4px 10px;
+	border-radius: 6px;
+	border: 1px solid #bbb;
+	font-size: 0.82em;
+	font-family: monospace;
+	color: #222222;
+	cursor: grab;
+	user-select: none;
+}
+
 .vocal-speak-wrap {
 	position: relative;
 	width: 100%;
