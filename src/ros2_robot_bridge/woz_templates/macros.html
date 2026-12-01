@@ -59,6 +59,8 @@
         .blk-range-val{font-size:.75em;color:rgba(255,255,255,.8);min-width:20px;}
         .blk-branch-lbl{font-size:.7em;color:#aaa;padding:2px 10px 0;font-weight:bold;text-transform:uppercase;letter-spacing:.5px;}
         .blk-body{padding:3px 5px 5px 18px;background:rgba(0,0,0,.2);border-top:1px solid rgba(255,255,255,.06);}
+		#body-left, #body-right{display:none;}
+		.macros-container{flex:1;align-self:stretch;height:100%;overflow-y:auto;box-sizing:border-box;}
     </style>
 </head>
 
@@ -78,7 +80,7 @@
             <a href="/r/{{ rid }}/reactions">Réactions</a></div>
             <div class="tab tab--off">
             <a href="/r/{{ rid }}/maison">Maison</a></div>
-            <div class="tab tab--off">
+            <div class="tab tab--on">
             <a href="/r/{{ rid }}/macros">Macros</a></div>
             <div class="tab tab--off">
             <a href="/r/{{ rid }}/vocal">Vocal</a></div>

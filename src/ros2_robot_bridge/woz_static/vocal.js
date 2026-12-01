@@ -56,6 +56,10 @@ var currentVolume = parseInt(localStorage.getItem('woz_vocal_volume') || '80', 1
 var PRESETS_KEY = 'woz_vocal_presets';
 var savedTexts = {};
 var serverPresets = {};
+var behaviors = {};
+var gestureCat = '';
+var gestureSubCat = '';
+
 try { serverPresets = JSON.parse(localStorage.getItem(PRESETS_KEY)) || {}; } catch (e) { }
 
 function speakPayload(text) {
@@ -91,16 +95,17 @@ function appliquerPreset() {
 	var name = document.getElementById('preset-select').value;
 	if (!name) { setStatus('error', 'Choisissez un preset dans la liste.'); return; }
 	var box = document.getElementById('speak-text');
-	var start = box.selectionStart, end = box.selectionEnd;
+	var start = box.selectionStart;
 	var tag = '<' + name + '>';
 	box.setRangeText(tag, start, start, 'end');
 	box.focus();
 	box.setSelectionRange(start + tag.length, start + tag.length);
+	renderHighlight();
 }
 
 function refreshPresetList(selected) {
 	var sel = document.getElementById('preset-select');
-	sel.innerHTML = '<option value=""> -Preset- </option';
+	sel.innerHTML = '<option value=""> -Preset- </option>';
 	var presets = loadPreset()
 	Object.keys(presets).sort().forEach(function (name) {
 		var o = document.createElement('option');
@@ -271,8 +276,122 @@ function setStatus(type, msg) {
 	el.textContent = msg;
 }
 
+function behaviorTree() {
+	var tree = {};
+	Object.keys(behaviors).forEach(function (name) {
+		var parts = behaviors[name].split('/');
+		var cat = parts[2];
+		var subcat = parts.length > 4 ? parts[3] : '';
+		if (!tree[cat]) tree[cat] = {};
+		tree[cat][sub] = true;
+	});
+	return tree;
+}
+
+function renderGestureCats() {
+	var tree = behaviorTree();
+	var catSel = document.getElementById('gesture-cat');
+	catSel.innerHTML = '<option value="">-Catégorie : toutes-</option>';
+	Object.keys(tree).sort().forEach(function (cat) {
+		var o = document.createElement('option');
+		o.value = cat;
+		o.textContent = cat;
+		catSel.appendChild(o);
+	});
+	renderGestureSubs();
+}
+
+function renderGestureSubs() {
+	var tree = behaviorTree();
+	var subSel = document.getElementById('gesture-sub');
+	var subs = tree[gestureCat] || {};
+	var names = Object.keys(subs).filter(function (s) { return s; }).sort();
+	subSel.innerHTML = '<option value="">-Sous catégorie : toutes-</option>';
+	names.forEach(function (sub) {
+		var o = document.createElement('option');
+		o.value = sub;
+		o.textContent = sub;
+		subSel.appendChild(o);
+	});
+	subSel.style.display = names.length ? '' : 'none';
+	gestureSub = '';
+}
+
+function renderBehaviors(filter) {
+	var sel = document.getElementById('behavior-select');
+	var cur = sel.value;
+	sel.innerHTML = '';
+	filter = (filter || '').toLowerCase();
+	Object.keys(behaviors).sort().forEach(function (name) {
+		var parts = behaviors[name].split('/');
+		if (gestureCat && (parts[2] || 'Autres') !== gestureCat) {
+			return;
+		}
+		if (gestureCat && (parts.length > 4 ? parts[3] : '') !== gestureSub) {
+			return;
+		}
+		if (filter && name.toLowerCase().indexOf(filter) === -1 &&
+			behaviors[name].toLowerCase().indexOf(filter) === -1) {
+			return;
+		}
+
+		var o = document.createElement('option');
+		o.value = name;
+		o.textContent = name;
+		sel.appendChild(o);
+	});
+	if (current) sel.value = current;
+}
+
+function fetchBehaviors() {
+	$.getJSON(WOZ_BASE + '/woz_behaviors', function (data) {
+		behaviors = (data && data.behaviors) || {};
+		renderGestureCats();
+		renderBehaviors('');
+	}).fail(function (xhr) {
+		setStatus('error', 'Erreur ' + xhr.status + ' : chargement des gestes impossible');
+	});
+}
+
+function escapeHtml(s) {
+	return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function renderHighlight() {
+	var box = document.getElementById('speak-text');
+	var pre = document.getElementById('speak-highlight');
+	var html = escapeHtml(box.value);
+	html = html.replace(/&lt;(\w+)&gt;/g, '<span class="hl-tag">&lt;$1&gt;</span>')
+	html = html.replace(/\^start\([^)]*\)|\^stop(?:\([^)]*\))?/g, '<span class="hl-ges">$&</span >');
+	pre.innerHTML = html + '\n';
+	pre.scrollTop = box.scrollTop;
+	pre.scrollLeft = box.scrollLeft;
+}
+
+function insertGeste(name) {
+	var box = document.getElementById('speak-text');
+	var start = box.selectionStart || 0;
+	var end = box.selectionEnd || 0;
+	var before = box.value.slice(0, start);
+	var sel = box.value.slice(start, end);
+	var after = box.value.slice(end);
+	if (sel) {
+		box.value = before + '^start(' + name + ') ' + sel + ' ^stop' + after;
+		box.focus();
+		var pos = (before + '^start(' + name + ') ' + sel + ' ^stop').length;
+		box.setSelectionRange(pos, pos);
+	} else {
+		box.value = before + '^start(' + name + ') ^stop ' + after;
+		box.focus();
+		var pos2 = (before + '^start(' + name + ') ').length;
+		box.setSelectionRange(pos2, pos2);
+	}
+	renderHighlight();
+}
+
 function onLoad() {
 	setMode('speak');
+	fetchBehaviors();
 	if (!navigator.mediaDevices || !window.MediaRecorder) {
 		setStatus('error', 'Navigateur non supporté pour l\'audio.');
 		document.getElementById('btn-mic').disabled = true;
@@ -292,6 +411,28 @@ function onLoad() {
 		document.getElementById('mode-' + m).addEventListener('click', function () { setMode(m); });
 	});
 	document.getElementById('btn-apply-preset').addEventListener('click', appliquerPreset);
+
+	document.getElementById('gesture-search').addEventListener('input', function () {
+		renderBehaviors(this.value);
+	});
+	document.getElementById('gesture-cat').addEventListener('change', function () {
+		gestureCat = this.value;
+		renderGestureSubs();
+		renderBehaviors(document.getElementById('gesture-search').value);
+	});
+	document.getElementById('gesture-sub').addEventListener('change', function () {
+		gestureSub = this.value;
+		renderBehaviors(document.getElementById('gesture-search').value);
+	});
+	document.getElementById('btn-gesture-add').addEventListener('click', function () {
+		var name = document.getElementById('behavior-select').value;
+		if (!name) {
+			setStatus('error', 'Choisis un geste dans la liste');
+			return;
+		}
+		insertGeste(name);
+		setStatus('idle', 'Geste inséré : ' + name);
+	});
 
 	setVoice({ pitch: currentPitch, rate: currentRate, volume: currentVolume });
 	['pitch', 'rate', 'volume'].forEach(function (k) {
@@ -363,6 +504,7 @@ function onLoad() {
 		var apply = function () {
 			document.getElementById('speak-text').value = savedTexts[name] || '';
 			document.getElementById('text-name').value = name;
+			renderHighlight();
 			setStatus('idle', 'Texte " ' + name + ' " chargé');
 		};
 		if (savedTexts[name] !== undefined) { apply(); return; }
@@ -375,7 +517,6 @@ function onLoad() {
 		if (!name) { setStatus('error', 'Donnez un nom au preset.'); return; }
 		serverPresets[name] = readSliders();
 		refreshPresetList(name);
-		setStatus('idle', 'Preset « ' + name + ' » enregistré');
 		$.ajax({
 			url: WOZ_BASE + '/woz_texts', type: 'POST', contentType: 'application/json',
 			data: JSON.stringify({ presets: serverPresets }),
@@ -409,7 +550,7 @@ function onLoad() {
 		var f = e.target.files[0];
 		if (!f) return;
 		var r = new FileReader();
-		r.onload = function () { document.getElementById('speak-text').value = r.result; };
+		r.onload = function () { document.getElementById('speak-text').value = r.result; renderHighlight(); };
 		r.readAsText(f, 'utf-8');
 		e.target.value = '';
 	});
@@ -430,4 +571,11 @@ function onLoad() {
 	document.getElementById('speak-text').addEventListener('keydown', function (e) {
 		if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); envoyerTexte(); }
 	});
+	document.getElementById('speak-text').addEventListener('input', renderHighlight);
+	document.getElementById('speak-text').addEventListener('scroll', function () {
+		var pre = document.getElementById('speak-highlight');
+		pre.scrollTop = this.scrollTop;
+		pre.scrollLeft = this.scrollLeft;
+	});
+	renderHighlight();
 }

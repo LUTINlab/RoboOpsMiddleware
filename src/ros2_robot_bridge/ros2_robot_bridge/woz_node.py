@@ -10,26 +10,27 @@ import json
 import math
 import os
 import random
+import rclpy
 import re
 import socket
 import tempfile
 import threading
 
-import rclpy
-from rclpy.node import Node
-from rclpy.executors import MultiThreadedExecutor
-from rclpy.callback_groups import ReentrantCallbackGroup
 from action_msgs.msg import GoalStatus
 from functools import partial
+from rclpy.action import ActionClient
+from rclpy.callback_groups import ReentrantCallbackGroup
+from rclpy.executors import MultiThreadedExecutor
+from rclpy.node import Node
+from ros2_robot_bridge.action import ExecuteCommand
 from ros2_robot_bridge.base_bridge import (
-    RobotBridge, ACTION_CHANNELS, CHANNEL_ACTIONS,
     PARALLEL, PREEMPT, EXCLUSIVE,
+    RobotBridge, ACTION_CHANNELS, CHANNEL_ACTIONS,
 )
 from ros2_robot_bridge.nao_bridge import NaoBridge
+from ros2_robot_bridge.nao_tables import BEHAVIORS
 from ros2_robot_bridge.qt_bridge import QTBridge
-from ros2_robot_bridge.action import ExecuteCommand
 from ros2_robot_bridge.story_parser import convertir_texte
-from rclpy.action import ActionClient
 
 try:
     from rclpy.parameter import Parameter
@@ -68,6 +69,7 @@ def _get_whisper():
     return _whisper_model
 
 
+# Textes et presets vocaux save depuis la page Vocal
 _TEXTS_PATH = os.path.join(os.path.expanduser('~'), '.woz_texts.json')
 _texts_lock = threading.Lock()
 
@@ -1149,6 +1151,12 @@ def _register_routes(app: 'Flask', node: WozNode):
                 _store_texts(data)
             return jsonify({'ok': True})
         return jsonify(_load_texts())
+
+    @app.route('/r/<int:rid>/woz_behaviors', methods=['GET'])
+    def robot_woz_behaviors(rid):
+        if not _session_ok(rid):
+            return jsonify({'error': 'not logged in'}), 403
+        return jsonify({'behaviors': BEHAVIORS})
 
     @app.route('/r/<int:rid>/woz_transcribe', methods=['POST'])
     def robot_transcribe(rid):

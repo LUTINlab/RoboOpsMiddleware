@@ -79,7 +79,10 @@
 					<label class="vocal-mode-btn vocal-file-btn">📂 Ouvrir un .txt
 						<input id="txt-file" type="file" accept=".txt,text/plain" hidden />
 					</label>
-					<textarea id="speak-text" class="vocal-speak-text" rows="3" placeholder="Texte à faire dire au robot… (Ctrl+Entrée pour envoyer)"></textarea>
+					<div class="vocal-speak-wrap">
+						<pre id="speak-highlight" class="vocal-speak-highlight" aria-hidden="true"></pre>
+						<textarea id="speak-text" class="vocal-speak-text" rows="3" placeholder="Texte à faire dire au robot… (Ctrl+Entrée pour envoyer)"></textarea>
+					</div>
 					<button id="btn-speak" class="vocal-mode-btn vocal-mode-btn--on">Envoyer</button>
 				</div>
 
@@ -107,6 +110,12 @@
                         <button id="btn-preset-delete" class="vocal-mode-btn" title="Supprimer">🗑</button>
                     </div>
                     <button id="btn-apply-preset" class="vocal-mode-btn">🎨 Appliquer à la sélection</button>
+                    <div class="vocal-col-title">🎭 Gestes</div>
+                    <input id="gesture-search" class="vocal-preset-name" type="text" placeholder="Rechercher un geste..." />
+                    <select id="gesture-cat" class="vocal-preset-select"><option value="">— Catégorie : toutes —</option></select>
+                    <select id="gesture-sub" class="vocal-preset-select" style="display:none"><option value="">— Sous-catégorie : toutes —</option></select>
+                    <select id="behavior-select" class="vocal-gesture-list" size="8"></select>
+                    <button id="btn-gesture-add" class="vocal-mode-btn">➕ Insérer ^start / ^stop</button>
                 </div>
             </div>
 			

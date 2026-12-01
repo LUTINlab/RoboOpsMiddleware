@@ -56,10 +56,12 @@ body {
 #body-left, #body-right {
 	width: 35%;
 	height: 100%;
+	min-width: 300px;
+	display: flex;
 	float: left;
 	align-items: center;
+	justify-content: center;
 	text-align:center;
-	display: flex;
 	/*background-color: #999999;*/
 }
 
@@ -391,6 +393,11 @@ bottom_right{
 	background-color:#d4e3fc;
 }
 .macros-container {
+	flex: 1;
+	align-self: stretch;
+	height:100%;
+	overflow-y: auto;
+	box-sizing: border-box;
 	padding: 1em 2em;
 }
 .macros-section-title {
@@ -748,6 +755,7 @@ bottom_right{
 /* ── Vocal tab ─────────────────────────────────────────────────────────── */
 .vocal-container {
     display: flex;
+	flex: 1;
     flex-direction: column;
     align-items: center;
     padding: 24px 16px;
@@ -896,7 +904,7 @@ bottom_right{
 	border: 1px solid #ddd;
 	border-radius: 10px;
 	padding: 12px;
-	margin: 24px 8px 0;
+	margin: 0 8px 0;
 }
 
 .vocal-side-panel .vocal-speed-row,
@@ -913,17 +921,68 @@ bottom_right{
 
 @media (max-width: 900px) {
 	#body-left, #body-right { float: none; width: 100%; }
-	.vocal-side-panel { margin: 12px auto 0; max-width: 480px; }
+	.vocal-side-panel { margin: 12px 8px 0; max-width: 480px; }
+}
+
+.vocal-speak-wrap {
+	position: relative;
+	width: 100%;
+	flex: 1;
+	min-height: 260px;
+	display: flex;
+}
+
+.vocal-speak-highlight {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	box-sizing: border-box;
+	font-family: monospace;
+	font-size: 14px;
+	line-height: normal;
+	padding: 8px;
+	border: 1px solid transparent;
+	white-space: pre-wrap;
+	word-wrap: break-word;
+	overflow-wrap: break-word;
+	overflow: hidden;
+	text-align: left;
+	pointer-events: none;
+	z-index: 0;
 }
 
 .vocal-speak-text {
 	width: 100%;
+	height: 100%
 	flex: 1;
 	min-height: 260px;
 	box-sizing: border-box;
 	font-size: 14px;
+	font-family: monospace;
 	padding: 8px;
 	resize: vertical;
+	background: transparent;
+	color: transparent;
+	caret-color: #000000;
+	position: relative;
+	z-index: 1;
+}
+
+.vocal-speak-text::placeholder {
+	color: #999999;
+}
+
+.hl-tag {
+	color: #1565c0;
+	font-weight: bold;
+}
+
+.hl-ges {
+	color: #2e7d32;
+	font-weight: bold;
 }
 
 .vocal-preset-row { 
@@ -949,6 +1008,16 @@ bottom_right{
 	align-items: center;
 	width: 100%;
 	max-width: 900px;
+}
+
+.vocal-gesture-list {
+	width: 100%;
+	max-height: 160px;
+	font-size: 0.85em;
+	background: #ffffff;
+	border: 1px solid #ddd;
+	border-radius: 6px;
+	padding: 4px;
 }
 #pitch-value, #rate-value, #volume-value { width: 40px; }
 
