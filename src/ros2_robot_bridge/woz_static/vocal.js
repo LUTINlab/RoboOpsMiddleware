@@ -335,7 +335,7 @@ function renderBehaviors(filter) {
 	filter = (filter || '').toLowerCase();
 	Object.keys(behaviors).sort().forEach(function (name) {
 		var parts = behaviors[name].split('/');
-		if (gestureCat && (parts[3] || 'Autres') !== gestureCat) {
+		if (gestureCat && (parts[2] || 'Autres') !== gestureCat) {
 			return;
 		}
 		if (gestureCat && gestureSub && (parts.length > 4 ? parts[3] : '') !== gestureSub) {

@@ -4,6 +4,7 @@ build/
 log/
 .claude
 .vscode
+*/.vscode
 
 # ROS1 leftovers
 devel/
