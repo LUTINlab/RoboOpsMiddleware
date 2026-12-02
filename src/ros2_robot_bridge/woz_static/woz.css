@@ -892,11 +892,39 @@ bottom_right{
 	gap: 10px;
 }
 
-.vocal-side-panel {
+.side-panel-container {
 	display: flex;
 	flex: 1;
 	flex-direction: column;
 	gap: 10px;
+	width: 100%;
+	box-sizing: border-box;
+	background: #f7f9fc;
+	border: 1px solid #ddd;
+	border-radius: 10px;
+	border: 2px solid #AAA;
+	padding: 12px;
+	margin: 0 8px;
+}
+
+.text-side-panel {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	width: 100%;
+	box-sizing: border-box;
+	background: #f7f9fc;
+	border: 1px solid #ddd;
+	border-radius: 10px;
+	border: 2px solid #AAA;
+	padding: 12px;
+	margin: 0 8px;
+}
+
+.vocal-side-panel {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
 	width: 100%;
 	box-sizing: border-box;
 	background: #f7f9fc;
@@ -983,7 +1011,7 @@ bottom_right{
 	font-family: monospace;
 	padding: 8px;
 	resize: vertical;
-	background: '#E1E1E1';
+	background: transparent;
 	color: transparent;
 	position: relative;
 	border: 2px solid #AAA;
