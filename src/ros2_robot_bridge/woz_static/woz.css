@@ -1,6 +1,6 @@
 @charset "utf-8";
 html, body {
-	height: 92%;
+	height: 100%;
 	min-height: 92%;
 	font-family: Verdana, sans-serif;
 	touch-action: manipulation;
@@ -28,6 +28,7 @@ body {
 #breadcrumb {
 	padding: 0.5em;
 	padding-left: 1em;
+	height: 20px;
 	margin-top: 0em;
 	margin-bottom: 1em;
 	color: #ffffff; 
@@ -40,12 +41,6 @@ body {
 #breadcrumb img {
 	float: right;
 	cursor: pointer;
-}
-
-#footer{
-	height: 0%;
-	max-height: 0px;
-	/*background-color: #ffffff;*/
 }
 
 #body {
@@ -843,7 +838,7 @@ bottom_right{
     max-width: 560px;
     max-height: 280px;
     overflow-y: auto;
-    border: 1px solid #ddd;
+    border: 2px solid #AAA;
     border-radius: 8px;
     background: #fafafa;
     padding: 8px;
@@ -907,6 +902,7 @@ bottom_right{
 	background: #f7f9fc;
 	border: 1px solid #ddd;
 	border-radius: 10px;
+	border: 2px solid #AAA;
 	padding: 12px;
 	margin: 0 8px;
 }
@@ -987,10 +983,11 @@ bottom_right{
 	font-family: monospace;
 	padding: 8px;
 	resize: vertical;
-	background: transparent;
+	background: '#E1E1E1';
 	color: transparent;
-	caret-color: #000000;
 	position: relative;
+	border: 2px solid #AAA;
+	border-radius: 8px;
 	z-index: 1;
 }
 
