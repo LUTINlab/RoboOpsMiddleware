@@ -21,7 +21,8 @@ body {
 #header {
 	/* height: 10%; 
 	background-color: #0F0;*/
-	border-bottom: 2px solid #ffffff
+	border-bottom: 2px solid #ffffff;
+	position: sticky;
 }
 
 #breadcrumb {
@@ -42,7 +43,8 @@ body {
 }
 
 #footer{
-	height: 5%;
+	height: 0%;
+	max-height: 0px;
 	/*background-color: #ffffff;*/
 }
 
@@ -51,6 +53,7 @@ body {
 	height: 100%;
 	align-items: center;
 	display: flex;
+	overflow: auto;
 }
 
 #body-left, #body-right {
@@ -866,22 +869,21 @@ bottom_right{
     max-width: 460px;
 }
 
-.vocal-slider {
+.vocal-slider-row {
     display: flex;
     align-items: center;
     gap: 10px;
     width: 100%;
-    max-width: 400px;
 }
 
-.vocal-speed-label {
+.vocal-slider-label {
     font-size: 13px;
     font-weight: bold;
     color: #555;
     white-space: nowrap;
 }
 
-.vocal-speed-slider {
+.vocal-slider {
     flex: 1;
     accent-color: #3a7bd5;
     height: 6px;
@@ -909,7 +911,7 @@ bottom_right{
 	margin: 0 8px;
 }
 
-.vocal-side-panel .vocal-speed-row,
+.vocal-side-panel .vocal-slider-row,
 .vocal-side-panel .vocal-preset-row,
 .vocal-side-panel .vocal-text-row { max-width: none; }
 
@@ -1045,7 +1047,7 @@ bottom_right{
 }
 #pitch-value, #rate-value, #volume-value { width: 40px; }
 
-.vocal-speed-value {
+.vocal-slider-value {
     font-size: 13px;
     font-weight: bold;
     color: #3a7bd5;

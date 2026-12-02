@@ -351,7 +351,7 @@ function renderBehaviors(filter) {
 		o.textContent = name;
 		sel.appendChild(o);
 	});
-	if (current) sel.value = current;
+	if (cur) sel.value = cur;
 }
 
 function fetchBehaviors() {
