@@ -13,7 +13,8 @@ body {
 }
 
 #content {
-	height: 100%;
+	min-height: 100%;
+	min-height: 100svh;
 	width: 90%;
 	margin: auto;
 	display: flex;
@@ -50,10 +51,8 @@ body {
 #body {
 	/*background-color:#cccccc;*/
 	flex: 1;
-	min-height: 0;
 	align-items: center;
 	display: flex;
-	overflow: auto;
 }
 
 #body-left, #body-right {
