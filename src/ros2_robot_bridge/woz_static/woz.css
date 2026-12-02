@@ -59,6 +59,7 @@ body {
 	min-width: 300px;
 	display: flex;
 	float: left;
+	flex: 1;
 	align-items: center;
 	justify-content: center;
 	text-align:center;
@@ -865,7 +866,7 @@ bottom_right{
     max-width: 460px;
 }
 
-.vocal-speed-row {
+.vocal-slider {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -896,6 +897,7 @@ bottom_right{
 
 .vocal-side-panel {
 	display: flex;
+	flex: 1;
 	flex-direction: column;
 	gap: 10px;
 	width: 100%;
@@ -928,6 +930,7 @@ bottom_right{
 	display: flex;
 	flex-wrap: wrap;
 	gap: 6px;
+	margin: 8px;
 	width: 100%;
 }
 

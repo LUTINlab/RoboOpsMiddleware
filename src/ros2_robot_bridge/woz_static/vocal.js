@@ -60,7 +60,7 @@ var behaviors = {};
 var gestureCat = '';
 var gestureSubCat = '';
 var voiceList = [];
-var VOICE_PALETTE = ['#e3f2fd', '#fff9c4', '#ffe0b2', '#ffcdd2', '#e1bee7', '#d7ccc8', '#b2dfdb', '#c8e6c9', '#f8bbd0', '#ffe082'];
+var VOICE_PALETTE = ['#e3f2fd', '#fff9c4', '#ffe0b2', '#ffcdd2', '#e1bee7', '#d7ccc8', '#b2dfdb', '#c8e6c9', '#f8bbd0', '#ffe082', '#2343F6', '#6FF0E1'];
 
 function voiceColor(nom) {
 	var h = 0;

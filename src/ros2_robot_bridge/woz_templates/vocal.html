@@ -37,21 +37,22 @@
             <div id="body-left">
                 <div class="vocal-side-panel">
                     <div class="vocal-col-title">🎙 Voix</div>
-                    <div class="vocal-speed-row">
+                    <div class="vocal-slider">
                         <span class="vocal-speed-label">Hauteur</span>
                         <input id="pitch-slider" class="vocal-speed-slider" type="range" min="50" max="200" step="5" value="100" />
                         <span class="vocal-speed-value" id="pitch-value">100</span>
                     </div>
-                    <div class="vocal-speed-row">
+                    <div class="vocal-slider">
                         <span class="vocal-speed-label">Débit</span>
                         <input id="rate-slider" class="vocal-speed-slider" type="range" min="50" max="200" step="5" value="100" />
                         <span class="vocal-speed-value" id="rate-value">100</span>
                     </div>
-                    <div class="vocal-speed-row">
+                    <div class="vocal-slider">
                         <span class="vocal-speed-label">Volume</span>
                         <input id="volume-slider" class="vocal-speed-slider" type="range" min="0" max="100" step="5" value="80" />
                         <span class="vocal-speed-value" id="volume-value">80</span>
                     </div>
+					<div id="voice-palette" class="vocal-voice-palette"></div>
                 </div>
             </div>
 
@@ -79,7 +80,6 @@
 					<label class="vocal-mode-btn vocal-file-btn">📂 Ouvrir un .txt
 						<input id="txt-file" type="file" accept=".txt,text/plain" hidden />
 					</label>
-					<div id="voice-palette" class="vocal-voice-palette"></div>
 					<div class="vocal-speak-wrap">
 						<pre id="speak-highlight" class="vocal-speak-highlight" aria-hidden="true"></pre>
 						<textarea id="speak-text" class="vocal-speak-text" rows="3" placeholder="Texte à faire dire au robot… (Ctrl+Entrée pour envoyer)"></textarea>
@@ -116,7 +116,7 @@
                     <select id="gesture-cat" class="vocal-preset-select"><option value="">— Catégorie : toutes —</option></select>
                     <select id="gesture-sub" class="vocal-preset-select" style="display:none"><option value="">— Sous-catégorie : toutes —</option></select>
                     <select id="behavior-select" class="vocal-gesture-list" size="8"></select>
-                    <button id="btn-gesture-add" class="vocal-mode-btn">➕ Insérer ^start / ^stop</button>
+                    <button id="btn-gesture-add" class="vocal-mode-btn">➕ Insérer une animation</button>
                 </div>
             </div>
 			
