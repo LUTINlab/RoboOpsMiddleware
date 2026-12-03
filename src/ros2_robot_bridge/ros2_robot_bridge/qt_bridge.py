@@ -12,7 +12,8 @@ from ros2_robot_bridge.action import ExecuteCommand
 from ros2_robot_bridge.base_bridge import RobotBridge, EXCLUSIVE
 from ros2_robot_bridge.qt_tables import (
     QT_TOPICS, QT_JOINT_TOPICS, QT_JOINT_ORDER, QT_MOTION_MAP,
-    QT_CUSTOM_GESTURES, QT_EMOTION_MAP, WALK_CMDS, SPEECH_CHARS_PER_SEC)
+    _NAO_TO_QT_JOINT, QT_CUSTOM_GESTURES, QT_EMOTION_MAP, WALK_CMDS,
+    SPEECH_CHARS_PER_SEC)
 from ros2_robot_bridge.qt_sensor import QTSensor
 
 try:
@@ -344,7 +345,7 @@ class QTBridge(RobotBridge):
             if ":" not in token:
                 continue
             joint, angle_str = token.split(":", 1)
-            joint = self._NAO_TO_QT_JOINT.get(joint.strip(), joint.strip())
+            joint = _NAO_TO_QT_JOINT.get(joint.strip(), joint.strip())
             try:
                 angle = float(angle_str.strip())
             except ValueError:

@@ -15,7 +15,7 @@ nao_bridge:
 qt_bridge:
   ros__parameters:
     qt_host: "192.168.100.1"
-    qt_port: 9091
+    qt_port: 9090
 
 command_dispatcher:
   ros__parameters:

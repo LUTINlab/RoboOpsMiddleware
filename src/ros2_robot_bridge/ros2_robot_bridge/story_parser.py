@@ -30,9 +30,9 @@ LIAISONS = {
     ("eux", "aussi"): "zaussi",
     ("disent", "elles"): "telles",
     ("tint", "à"): "ta",
-    ("tenait", "en"): "ten",
-    ("vit", "aux"): "tau",
-    ("rapporte", "à"): "ta",
+    # ("tenait", "en"): "ten",
+    # ("vit", "aux"): "tau",
+    # ("rapporte", "à"): "ta",
 }
 LIAISONS_PATTERN = [
     (re.compile(rf"(?<=\b{prec}\s)\b{suiv}\b", re.IGNORECASE), forme)

@@ -128,7 +128,7 @@ bottom_right{
 
 
 .main-container {
-	padding-top: 10em;
+	padding-top: 0;
 	box-sizing: border-box
 }
 
@@ -245,20 +245,19 @@ bottom_right{
     position: relative;
     width: 36em;
     height: 36em;
-    /*padding: 2.8em;*/
-    /*= 2em * 1.4 (2em = half the width of an img, 1.4 = sqrt(2))*/
-    /* border: 1px solid #000000; */
     border-radius: 50%;
-    /*margin: 1.75em auto 0;*/
 	margin: auto;
-	/*margin-left: -25em;*/
 	margin-top: -8em;
 	background-color: #ffffff;
 	text-align: center;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
 }
 
 .auth-circle-container form {
-	padding-top: 8em;
+	padding-top: 0;
 }
 
 .auth-circle-container h1 {
