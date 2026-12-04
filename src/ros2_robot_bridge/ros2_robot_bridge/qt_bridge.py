@@ -304,6 +304,7 @@ class QTBridge(RobotBridge):
         if not msg.text or cancel.is_set():
             return
         lang = msg.language or "fr-FR"
+        text = self.text_with_voices(msg)
         self.get_logger().info(f"[QtBridge] speak [{lang}]: {msg.text}")
 
         # Configure TTS language lazily (service /qt_robot/speech/config).
@@ -315,8 +316,8 @@ class QTBridge(RobotBridge):
                 self._tts_lang = lang
 
         try:
-            self._pub_ros1("speech", {"data": msg.text})
-        except Exception as exc:
+            self._pub_ros1("speech", {"data": text})
+        except Exception:
             if cancel.is_set():
                 return
             raise

@@ -59,7 +59,6 @@ var serverPresets = {};
 var behaviors = {};
 var gestureCat = '';
 var gestureSubCat = '';
-var voiceList = [];
 var VOICE_PALETTE = ['#e3f2fd', '#fff9c4', '#ffe0b2', '#ffcdd2', '#e1bee7', '#d7ccc8', '#b2dfdb', '#c8e6c9', '#f8bbd0', '#ffe082', '#2343F6', '#6FF0E1'];
 
 function voiceColor(nom) {
@@ -399,19 +398,11 @@ function makeVoiceChip(name) {
 function renderVoicePalette() {
 	var pal = document.getElementById('voice-palette');
 	pal.innerHTML = '';
-	voiceList.concat(Object.keys(serverPresets)).sort().forEach(function (name) {
+	Object.keys(serverPresets).sort().forEach(function (name) {
 		pal.appendChild(makeVoiceChip(name));
 	});
 }
 
-function fetchVoices() {
-	$.getJSON(WOZ_BASE + '/woz_voices', function (data) {
-		voiceList = (data && data.voices) || [];
-		renderVoicePalette();
-	}).fail(function (xhr) {
-		setStatus('error', 'Erreur ' + xhr.status + ' : chargement des voix impossible');
-	});
-}
 
 function renderHighlight() {
 	var box = document.getElementById('speak-text');
@@ -450,7 +441,7 @@ function insertGeste(name) {
 function onLoad() {
 	setMode('speak');
 	fetchBehaviors();
-	fetchVoices();
+	fetchSaved();
 	if (!navigator.mediaDevices || !window.MediaRecorder) {
 		setStatus('error', 'Navigateur non supporté pour l\'audio.');
 		document.getElementById('btn-mic').disabled = true;
@@ -569,7 +560,6 @@ function onLoad() {
 		if (savedTexts[name] !== undefined) { apply(); return; }
 		fetchSaved(apply);
 	});
-	fetchSaved();
 
 	document.getElementById('btn-preset-save').addEventListener('click', function () {
 		var name = tagName(document.getElementById('preset-name').value);

@@ -980,6 +980,7 @@ function commandButtonClick(g_id, c_id) {
 		"control_id": c_id,
 		"command": command[1],
 		"text": command[0],
+		"voice": window.currentVoice || '',
 
 	};
 

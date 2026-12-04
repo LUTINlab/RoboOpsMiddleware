@@ -31,6 +31,7 @@ from rclpy.callback_groups import ReentrantCallbackGroup
 from std_srvs.srv import Trigger
 
 from ros2_robot_bridge.msg import RobotCmd, RobotConfig
+from ros2_robot_bridge.voices import voice_tags
 from ros2_robot_bridge.action import ExecuteCommand
 
 from abc import ABC, abstractmethod
@@ -654,6 +655,15 @@ class RobotBridge(Node, ABC):
             AutonomousLife après chaque commande
         """
         pass
+
+    def text_with_voices(self, msg) -> str:
+        voice = getattr(msg, 'voice', '')
+        if not voice:
+            return msg.txt
+        tags = voice_tags(voice)
+        if not tags:
+            self.log_warning(f"Voix inconnue : {voice}")
+        return tags.msg.text
 
     @abstractmethod
     def do_speak(self, msg: ExecuteCommand.Goal):

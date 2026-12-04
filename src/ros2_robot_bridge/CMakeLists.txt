@@ -46,6 +46,7 @@ install(FILES
   ros2_robot_bridge/qt_bridge.py
   ros2_robot_bridge/qt_sensor.py
   ros2_robot_bridge/story_parser.py
+  ros2_robot_bridge/voices.py
   DESTINATION ${PYTHON_INSTALL_DIR}/${PROJECT_NAME}
 )
 

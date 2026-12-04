@@ -1237,3 +1237,23 @@ body.woz-level-3 .level-3-only { display: block !important; }
     padding: 0;
     line-height: 1.9;
 }
+#theatre-voices {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 8px;
+}
+
+#theatre-voices button {
+	padding: 10px 14px;
+	border: 2px solid #204A87;
+	border-radius: 8px;
+	background: #fff;
+	color: #204A87;
+	cursor: pointer;
+}
+
+#theatre-voices button.on {
+	background: #204A87;
+	color: #fff;
+}

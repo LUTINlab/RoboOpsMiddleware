@@ -423,10 +423,11 @@ class NaoBridge(RobotBridge):
         if not msg.text or cancel.is_set():
             return
         naoqi_lang = LANG_MAP.get(msg.language or "fr-FR", "French")
+        text = self.text_with_voices(msg)
         self.get_logger().info(f"[NaoBridge] speak [{naoqi_lang}]: {msg.text}")
         if self._tts_proxy is None:
             out = String()
-            out.data = f"\\lang={naoqi_lang}\\ {msg.text}"
+            out.data = f"\\lang={naoqi_lang}\\ {text}"
             self._speech_pub.publish(out)
             return
         try:
@@ -434,10 +435,10 @@ class NaoBridge(RobotBridge):
             # bloquant ; stopAll() le débloque
             if self._anim_proxy is not None:
                 self._anim_proxy.say(
-                    msg.text, {"bodyLanguageMode": "contextual"}
+                    text, {"bodyLanguageMode": "contextual"}
                 )
             else:
-                self._tts_proxy.say(msg.text)
+                self._tts_proxy.say(text)
         except Exception as exc:
             # exception attendue après interrupt()
             if cancel.is_set():

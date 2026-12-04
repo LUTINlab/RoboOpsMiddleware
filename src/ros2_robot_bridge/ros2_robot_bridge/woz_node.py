@@ -6,7 +6,6 @@
     La page /robots permets de (dé)connecté des robots depuis l'interface web.
     Les commandes sont exécutés par les sous classes de RobotBridge.
 """
-import json
 import math
 import os
 import random
@@ -30,7 +29,10 @@ from ros2_robot_bridge.base_bridge import (
 from ros2_robot_bridge.nao_bridge import NaoBridge
 from ros2_robot_bridge.nao_tables import BEHAVIORS
 from ros2_robot_bridge.qt_bridge import QTBridge
-from ros2_robot_bridge.story_parser import convertir_texte, CHARACTERS
+from ros2_robot_bridge.story_parser import convertir_texte
+from ros2_robot_bridge.voices import (
+    load_texts as _load_texts, store_texts as _store_texts
+)
 
 try:
     from rclpy.parameter import Parameter
@@ -69,36 +71,7 @@ def _get_whisper():
     return _whisper_model
 
 
-# Textes et presets vocaux save depuis la page Vocal
-_TEXTS_PATH = os.path.join(os.path.expanduser('~'), '.woz_texts.json')
 _texts_lock = threading.Lock()
-
-
-def _load_texts():
-    try:
-        with open(_TEXTS_PATH, 'r', encoding='utf-8') as f:
-            data = json.load(f)
-    except (OSError, ValueError):
-        return {'texts': {}, 'presets': {}}
-    if isinstance(data, dict) and 'texts' in data:
-        return {'texts': data.get('texts') or {},
-                'presets': data.get('presets') or {}}
-    if not isinstance(data, dict):
-        return {'texts': {}, 'presets': {}}
-    texts = data.get('texts') if isinstance(data.get('texts'), dict) else {}
-    presets = data.get('presets') if isinstance(
-        data.get('presets'), dict) else {}
-    for key, value in data.items():
-        if key not in ('texts', 'presets') and isinstance(value, str):
-            texts.setdefault(key, value)
-    return {'texts': texts, 'presets': presets}
-
-
-def _store_texts(data):
-    tmp = _TEXTS_PATH + '.tmp'
-    with open(tmp, 'w', encoding='utf-8') as f:
-        json.dump(data, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, _TEXTS_PATH)
 
 
 try:
@@ -264,6 +237,7 @@ class RobotSession:
         if action == 'speak':
             goal.text = kwargs.get('text', '')
             goal.language = kwargs.get('language', 'fr-FR')
+            goal.voice = kwargs.get('voice', '')
 
         elif action == 'move':
             goal.motion_name = kwargs.get('motion_name', '')
@@ -407,7 +381,7 @@ class RobotSession:
 
     # State machine
 
-    def on_button(self, button_name: str):
+    def on_button(self, button_name: str, voice: str = ''):
         """
             Bouton WOZ de l'état courant : annule le timer auto en attente,
             change d'état, (le wizard reste maitre des transitions
@@ -415,9 +389,9 @@ class RobotSession:
 
         if self.auto_timer:
             self.auto_timer.cancel()
-        self.enter_state(button_name)
+        self.enter_state(button_name, voice)
 
-    def enter_state(self, state_name: str):
+    def enter_state(self, state_name: str, voice: str = ''):
         """
             Change d'état, exécute son comportement, puis programme la première
             transition 'time' rencontrée
@@ -439,7 +413,7 @@ class RobotSession:
 
         if behavior:
             try:
-                self._execute_behavior(behavior)
+                self._execute_behavior(behavior, voice)
             except Exception as exc:
                 self.bridge.log_warning(
                     f'[WOZ] Session {self.rid} état {state_name}: {exc}')
@@ -449,13 +423,13 @@ class RobotSession:
                 if self.auto_timer:
                     self.auto_timer.cancel()
                 self.auto_timer = threading.Timer(
-                    float(trig[1]), self.enter_state, args=(trig[2],)
+                    float(trig[1]), self.enter_state, args=(trig[2], voice)
                 )
                 self.auto_timer.daemon = True
                 self.auto_timer.start()
                 break
 
-    def _execute_behavior(self, beh: dict):
+    def _execute_behavior(self, beh: dict, voice: str = ''):
         """Lance parole / émotion / mouvement SANS attendre : ils partent en même
         temps sur leurs canaux respectifs (speech / display / motion)."""
         has_joints = 'h' in beh or 'la' in beh or 'ra' in beh
@@ -470,7 +444,8 @@ class RobotSession:
             if txt.startswith('~'):
                 txt = txt[1:]
             txt = _STRIP_RE.sub('', txt).strip()
-            self.exec_cmd(action='speak', text=txt, language=self.language)
+            self.exec_cmd(action='speak', text=txt,
+                          language=self.language, voice=voice)
 
         emotion = beh.get('e', '')
         if emotion:
@@ -1120,7 +1095,7 @@ def _register_routes(app: 'Flask', node: WozNode):
                 action='move', motion_name=_WALK_MAP[button], mode=PREEMPT, speed=walk_spd)
             return jsonify({})
 
-        session.on_button(button)
+        session.on_button(button, str(payload.get('voice', '')))
         return jsonify({})
 
     # ── Per-robot transcription ───────────────────────────────────────────────
@@ -1157,12 +1132,6 @@ def _register_routes(app: 'Flask', node: WozNode):
         if not _session_ok(rid):
             return jsonify({'error': 'not logged in'}), 403
         return jsonify({'behaviors': BEHAVIORS})
-
-    # @app.route('/r/<int:rid>/woz_voices', methods=['GET'])
-    # def robot_woz_voices(rid):
-    #     if not _session_ok(rid):
-    #         return jsonify({'error': 'not logged in'}), 403
-    #     return jsonify({'voices': sorted(CHARACTERS.keys())})
 
     @app.route('/r/<int:rid>/woz_transcribe', methods=['POST'])
     def robot_transcribe(rid):

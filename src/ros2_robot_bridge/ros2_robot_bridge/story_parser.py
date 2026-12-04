@@ -1,20 +1,11 @@
 import re
 
 from ros2_robot_bridge.nao_tables import BEHAVIORS
+from ros2_robot_bridge.voices import RESET, preset_to_tags
 
 # ecrire prompt réutilisable pour valentina, pour que chat n'est qu'à insérer les balises d'intention (pas de perso), défini via Acapela par valentina au préalable
 
-CHARACTERS = {
-    "narrateur": r"\vct=100\ \rspd=90\ ",
-    "enfant": r"\vct=150\ \rspd=115\ \vol=75\ ",
-    "autruche": r"\vct=65\ \rspd=90\ \vol=90\ ",
-    "pere": r"\vct=60\ \rspd=85\ \vol=100\ ",
-    "mere": r"\vct=120\ \rspd=105\ \vol=95\ ",
-    "paysan": r"\vct=70\ \rspd=80\ \vol=80\ ",
-    "paysanne": r"\vct=110\ \rspd=90\ \vol=70\ ",
-}
 
-RESET = "\\rst\\ "
 PONCTUATION = r'[.,;:!?..."\']+'
 PATTERN = re.compile(rf"<(\w+)>(?:\s*({PONCTUATION}))?")
 
@@ -42,21 +33,6 @@ LIAISONS_PATTERN = [
 
 GESTURE_BEGIN_PATTERN = re.compile(r"\^start\(([\w\s/-]*)\)")
 GESTURE_STOP_PATTERN = re.compile(r"\^stop")
-
-
-def _preset_vers_balises(p):
-    pitch = max(50, min(200, int(p.get("pitch", 100))))
-    rate = max(50, min(400, int(p.get("rate", 100))))
-    vol = max(0, min(100, int(p.get("volume", 80))))
-    return "\\vct=%d\\ \\rspd=%d\\ \\vol=%d\\ " % (pitch, rate, vol)
-
-
-def remplace(match):
-    nom = match.group(1).lower()
-    ponct = match.group(2) or ""
-    if nom not in CHARACTERS:
-        raise ValueError(f"Balise inconnue : <{match.group(1)}>")
-    return ponct + RESET + CHARACTERS[nom]
 
 
 def phonetique(txt):
@@ -99,9 +75,8 @@ def gestes(txt):
 
 
 def convertir_texte(txt, presets=None):
-    voix = dict(CHARACTERS)
-    for nom, p in (presets or {}).items():
-        voix[nom.lower()] = _preset_vers_balises(p)
+    voix = {nom.lower(): preset_to_tags(p)
+            for nom, p in (presets or {}).items()}
 
     def remplace(match):
         nom = match.group(1).lower()

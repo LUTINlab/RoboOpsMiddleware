@@ -1,6 +1,7 @@
 string action
 string text
 string language
+string voice
 float32 value
 string motion_name
 float32 speed
