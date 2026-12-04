@@ -1158,11 +1158,11 @@ def _register_routes(app: 'Flask', node: WozNode):
             return jsonify({'error': 'not logged in'}), 403
         return jsonify({'behaviors': BEHAVIORS})
 
-    @app.route('/r/<int:rid>/woz_voices', methods=['GET'])
-    def robot_woz_voices(rid):
-        if not _session_ok(rid):
-            return jsonify({'error': 'not logged in'}), 403
-        return jsonify({'voices': sorted(CHARACTERS.keys())})
+    # @app.route('/r/<int:rid>/woz_voices', methods=['GET'])
+    # def robot_woz_voices(rid):
+    #     if not _session_ok(rid):
+    #         return jsonify({'error': 'not logged in'}), 403
+    #     return jsonify({'voices': sorted(CHARACTERS.keys())})
 
     @app.route('/r/<int:rid>/woz_transcribe', methods=['POST'])
     def robot_transcribe(rid):
