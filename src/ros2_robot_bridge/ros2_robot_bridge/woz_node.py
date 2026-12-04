@@ -703,7 +703,7 @@ class WozNode(Node):
             Déconnexion de tous les robots, stop la discovery
         """
         with self._robots_lock:
-            rids = list(self._robots.values())
+            rids = list(self._robots.keys())
             self._robots.clear()
 
         for rid in rids:

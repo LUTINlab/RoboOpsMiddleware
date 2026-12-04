@@ -230,7 +230,7 @@ function setTheatreVoice(name) {
 }
 
 $(function () {
-	$.getJSON(WOZ_BASE + 'woz_texts', function (data) {
+	$.getJSON(WOZ_BASE + '/woz_texts', function (data) {
 		var voices = Object.keys((data && data.presets) || {}).sort();
 
 		if (voices.indexOf(currentVoice) < 0) currentVoice = '';

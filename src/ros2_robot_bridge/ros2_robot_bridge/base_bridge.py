@@ -659,11 +659,11 @@ class RobotBridge(Node, ABC):
     def text_with_voices(self, msg) -> str:
         voice = getattr(msg, 'voice', '')
         if not voice:
-            return msg.txt
+            return msg.text
         tags = voice_tags(voice)
         if not tags:
             self.log_warning(f"Voix inconnue : {voice}")
-        return tags.msg.text
+        return tags + msg.text
 
     @abstractmethod
     def do_speak(self, msg: ExecuteCommand.Goal):

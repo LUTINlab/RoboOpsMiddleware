@@ -328,8 +328,7 @@ class QTBridge(RobotBridge):
             f"[QtBridge] speak: estimated {duration:.2f}s for {len(msg.text)} chars")
         if self.connected and cancel.wait(duration):
             # Preempted / cancelled → stop TTS
-            self._safe_pub("speech", {"data": ""})
-
+            self._stop_service("/qt_robot/speech/stop")
     # ------------------------------------------------------------------
     # move
     # ------------------------------------------------------------------
@@ -592,20 +591,30 @@ class QTBridge(RobotBridge):
     # ------------------------------------------------------------------
     # interruption (par canal)
     # ------------------------------------------------------------------
+    def _stop_service(self, name):
+        """Appel d'un service stop SANS attendre la réponse : un service
+        lent ne doit pas retarder l'arrêt des autres canaux."""
+        if not self.connected:
+            self.get_logger().warning(f"[QtBridge] {name}: not connected")
+            return
+        try:
+            roslibpy.Service(self._client, name, "std_srvs/Trigger").call(
+                roslibpy.ServiceRequest(),
+                lambda r: self.get_logger().debug(f"[QtBridge] {name}: {r}"),
+                lambda e: self.get_logger().warning(f"[QtBridge] {name}: {e}"),
+            )
+        except Exception as exc:
+            self.get_logger().warning(f"[QtBridge] {name} failed: {exc}")
 
     def interrupt(self, channel: str):
         """Arrête réellement le robot sur ce canal (best-effort, ne lève jamais)."""
-        self.get_logger().debug(f"[QtBridge] interrupt '{channel}'")
-        if channel == "speech":
-            # Empty text: stops the current TTS
-            self._safe_pub("speech", {"data": ""})
-        elif channel == "motion":
-            # Pas d'API QT standard pour couper un geste déjà lancé ; les
-            # gestes custom s'arrêtent via leur cancel_event, les appels
-            # service courts se terminent seuls.
-            pass
-        elif channel == "display":
-            self._stop_emotion()
+        service = {
+            "speech":  "/qt_robot/speech/stop",
+            "motion":  "/qt_robot/gesture/stop",
+            "display": "/qt_robot/emotion/stop",
+        }.get(channel)
+        if service:
+            self._stop_service(service)
 
 
 def main(args=None):

@@ -107,33 +107,33 @@ states = { 'begin': ( {}, [('time', 1, 'choice')]),
                 # AVEUGLE: Ramène-moi un verre d’eau !
 
                 # QT : (en rigolant) Je ne suis plus ton serviteur ! (rire)
-                'replique_1_1' : ({'e':'','g':'','s' : '\\vct=70\\je ne bougerai pas d\'un centimetre, Je  ne   suis   plu !  ton  serviteur ! #LAUGH01#'},[('time', 5, 'choice')]),
+                'replique_1_1' : ({'e':'','g':'','s' : 'je ne bougerai pas d\'un centimetre, Je  ne   suis   plu !  ton  serviteur ! #LAUGH01#'},[('time', 5, 'choice')]),
 
                 # AVEUGLE: Allez QT J’ai super mal au pied.
 
                 # QT : (lève la tête) Regarde ! (lève un bras) Il y a une araignée au plafond.
                 # (baisse la tête et le bras) c’est passionnant ces bêtes-là ! 
                 # J’aime beaucoup regarder les insectes, ils sont tellement poétiques…
-                'replique_2_1' : ({'e':'','h' : [0.0, -20.0],'s' : '\\pau=2000\\\\rspd=80\\\\vct=70\\Regaaaaarde !'},[('time', 2, 'replique_2_2')]),
-                'replique_2_2' : ({'e':'','ra' : [80, 0, 0], 's' : '\\vct=70\\\\rspd=80\\\\vct=70\\Il y a une araignée sur le plafond.'},[('time', 5, 'replique_2_3')]),
-                'replique_2_3' : ({'e':'','g':'' ,'s' : ' \\rspd=80\\C’est passionnant ces bêtes-là !\\pau=200\\\\vct=70\\J’aime beaucoup regarder les insectes'},[('time', 2, 'replique2_4')]),
-                'replique2_4'  : ({'e':'','ra' : [-80, 0, 0],'h': [0.0,0.0] ,'s' : ' \\rspd=80\\\\pau=200\\\\vct=70\\ ils sont tèèèllement pooéétiiiques'},[('time', 2, 'choice')]),
+                'replique_2_1' : ({'e':'','h' : [0.0, -20.0],'s' : 'Regaaaaarde !'},[('time', 2, 'replique_2_2')]),
+                'replique_2_2' : ({'e':'','ra' : [80, 0, 0], 's' : 'Il y a une araignée sur le plafond.'},[('time', 5, 'replique_2_3')]),
+                'replique_2_3' : ({'e':'','g':'' ,'s' : ' C’est passionnant ces bêtes-là !J’aime beaucoup regarder les insectes'},[('time', 2, 'replique2_4')]),
+                'replique2_4'  : ({'e':'','ra' : [-80, 0, 0],'h': [0.0,0.0] ,'s' : '  ils sont tèèèllement pooéétiiiques'},[('time', 2, 'choice')]),
                 # AVEUGLE: N’importe quoi, tu fais ton rebel maintenant ! Tu sais que je ne vois plus...
 
                 # QT : Qu’est ce que tu racontes ? (visage fâché) Pas du tout ! ( secoue la tête)
-                'replique_3_1' : ({ 'e' : 'QT/blowing_raspberry','g':'', 's' : '\\vct=70\\kèèè ce que tu racooontes ?' }, [('time', 2, 'replique_3_2') ] ),
-                'replique_3_2' : ({'e':'','g' : 'QT/imitation/head-right-left','s' : '\\vct=70\\Pas du tout !' },[('time', 1, 'choice') ]),
+                'replique_3_1' : ({ 'e' : 'QT/blowing_raspberry','g':'', 's' : 'kèèè ce que tu racooontes ?' }, [('time', 2, 'replique_3_2') ] ),
+                'replique_3_2' : ({'e':'','g' : 'QT/imitation/head-right-left','s' : 'Pas du tout !' },[('time', 1, 'choice') ]),
 
                 # AVEUGLE: Tu comprends bien…
 
                 # QT : On va à la plage ! (pointe du doigt à dx, visage enjoué)
-                'replique_4_1' : ({'e' : 'QT/happy_blinking','ra' : [10, 0, 0], 's' : '\\vct=70\\On ! va ! àla  plaaaaage !' }, [ ('time', 2, 'choice') ]),
+                'replique_4_1' : ({'e' : 'QT/happy_blinking','ra' : [10, 0, 0], 's' : 'On ! va ! àla  plaaaaage !' }, [ ('time', 2, 'choice') ]),
 
                 # AVEUGLE: Arrête et va ouvrir la porte il y a quelqu'un
 
                 # QT :  AH ! (il regarde par terre) J’ai oublié de mettre de l'écran solaire ? (regarde ses bras, visage inquiet)
-                'replique_5_1' : ({ 'e':'', 'h' : [0.0, +10.0], 's' : '\\vct=70\\Aaaaaaaaaah!' },[ ('time', 1, 'replique_5_2')] ),
-                'replique_5_2' : ( {'e' : 'QT/surprise','la' : [0, 0, -20],'ra' : [0, 0, -20],'s' : '\\vct=70\\J’ai oublié de mettre de l\'écran solaire ?!!!' }, [('time', 3, 'reset_posture') ]),
+                'replique_5_1' : ({ 'e':'', 'h' : [0.0, +10.0], 's' : 'Aaaaaaaaaah!' },[ ('time', 1, 'replique_5_2')] ),
+                'replique_5_2' : ( {'e' : 'QT/surprise','la' : [0, 0, -20],'ra' : [0, 0, -20],'s' : 'J’ai oublié de mettre de l\'écran solaire ?!!!' }, [('time', 3, 'reset_posture') ]),
 
                 # AVEUGLE : (ouvre la porte)
 
@@ -149,12 +149,12 @@ states = { 'begin': ( {}, [('time', 1, 'choice')]),
                 'human_0_center_1m' : ({'e' : 'QT/breathing_exercise','g' : 'QT/disgusted','s' : 'Pas si près, je ne peux pas respirer.'},[('time', 6, 'choice')]),
 
                
-                'human_0_left_1m' : ({'e' : 'QT/kiss','g' : 'QT/kiss','s' : '\\pau=300\\ J\'ai envie de te contempler. D\'ailleurs tu me fais rougir ! \\pau=1000\\ Dis-moi, est-ce que je te plais ?'},[('time', 6, 'choice')]),
+                'human_0_left_1m' : ({'e' : 'QT/kiss','g' : 'QT/kiss','s' : ' J\'ai envie de te contempler. D\'ailleurs tu me fais rougir !  Dis-moi, est-ce que je te plais ?'},[('time', 6, 'choice')]),
 
                 
-                'human_0_right_1m' : ({'e' : 'QT/shy','g' : 'QT/shy','s' : 'Je n’ai pas d’ami\\pau=300\\Je n’ai pas d’ami\\pau=300\\ Je n’ai pas d’ami. Dis-moi, est-ce que je te plais ?'},[ ('time', 12, 'choice')]),
+                'human_0_right_1m' : ({'e' : 'QT/shy','g' : 'QT/shy','s' : 'Je n’ai pas d’amiJe n’ai pas d’ami Je n’ai pas d’ami. Dis-moi, est-ce que je te plais ?'},[ ('time', 12, 'choice')]),
 
-                'human_0_center_2m' : ({'e' : 'QT/talking','g' : 'QT/surprised','s' : '\\rspd=80\\ Je ne t\'entends pas très bien. Avance que je te vois.'},[('time', 6, 'choice')]),
+                'human_0_center_2m' : ({'e' : 'QT/talking','g' : 'QT/surprised','s' : ' Je ne t\'entends pas très bien. Avance que je te vois.'},[('time', 6, 'choice')]),
 
                
                 'human_0_left_2m' : ({'e' : 'QT/happy','g' : 'QT/happy','s' : 'C’est drole ! Tu me fais rire'},[('time', 6, 'choice')]),

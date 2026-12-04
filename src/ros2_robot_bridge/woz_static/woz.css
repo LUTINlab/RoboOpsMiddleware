@@ -30,6 +30,14 @@ body {
 	position: sticky;
 }
 
+#footer{
+	display: flex;
+	justify-content: center;
+	padding: 12px 260px;
+	height: 5%;
+	/*background-color: #ffffff;*/
+}
+
 #breadcrumb {
 	padding: 0.5em;
 	padding-left: 1em;
