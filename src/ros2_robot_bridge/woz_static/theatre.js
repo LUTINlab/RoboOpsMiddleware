@@ -15,18 +15,18 @@ var groupsList = [
 ]
 
 var infoList = [
-	["", ""],
-	["", ""],
-	["", ""],
-	["", ""],
-	["", ""],
-	["", ""],
-	["", ""],
-	["", ""],
-	["", ""],
-	["", ""],
-	["", ""],
-	["", ""],
+	["/static/images/arrow/bleu1.png", ""],
+	["/static/images/arrow/bleu2.png", ""],
+	["/static/images/arrow/orange.png", ""],
+	["/static/images/arrow/ah.png", ""],
+	["/static/images/arrow/vert1.png", ""],
+	["/static/images/arrow/rouge.png", ""],
+	["/static/images/arrow/vert2.png", ""],
+	["/static/images/arrow/peau.png", ""],
+	["/static/images/arrow/basgauche.png", ""],
+	["/static/images/arrow/jaune.png", ""],
+	["/static/images/arrow/gaucheplume.png", ""],
+	["/static/images/arrow/bleu1.png", ""],
 ]
 
 var textList = [
@@ -253,18 +253,18 @@ var ellipseTextList = [
 
 // button position
 var ellipseCommandList = [
-	[23.55, 4.4],
-	[18.41, 10.05],
-	[7.63, 12.67],
-	[-7.63, 12.67],
-	[-18.4, 10.04],
-	[-23.55, 4.54],
-	[-24.25, -3.4],
-	[-19.21, -8.95],
-	[-10.63, -12.67],
-	[10.63, -12.67],
-	[19.21, -8.95],
-	[24.25, -3.4],
+	[32.97, 6.16],
+	[25.77, 14.07],
+	[10.68, 17.74],
+	[-10.68, 17.74],
+	[-25.76, 14.06],
+	[-32.97, 6.36],
+	[-33.95, -4.76],
+	[-26.89, -12.53],
+	[-14.88, -17.74],
+	[14.88, -17.74],
+	[26.89, -12.53],
+	[33.95, -4.76],
 ]
 
 var currentVoice = localStorage.getItem('woz_theatre_voice') || '';
@@ -314,6 +314,14 @@ function hideTheatreVoices() {
 function commandsVisible() {
 	return $('.commands-list-element:visible').length > 0;
 }
+
+var origMakeCommands = window.makeCircularCommandList;
+window.makeCircularCommandList = function (idWrapper, list, positions) {
+	origMakeCommands(idWrapper, list, positions);
+	$("." + idWrapper + "-element").each(function () {
+		this.style.transform += " translate(-50%, -50%)";
+	});
+};
 
 $(function () {
 	$.getJSON(WOZ_BASE + '/woz_theatre_voices', function (data) {
