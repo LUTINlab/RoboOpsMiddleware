@@ -1,17 +1,17 @@
 
 var groupsList = [
-	["", "01 Le parent"],
-	["", "02 La figure fraternelle"],
-	["", "03 Le compagnon"],
-	["", "04 La figure d'autorité"],
-	["", "05 Le soignant"],
-	["", "06 Le protecteur"],
-	["", "07 L'adversaire"],
-	["", "08 Le personnage vulnérable"],
-	["", "09 Le personnage magique"],
-	["", "10 Le double de soi"],
-	["", "11 Le médiateur"],
-	["", "12 Le robot / l'être différent"],
+	["/static/images/face/identemotion2.png", "Le parent"],
+	["/static/images/face/parleadulte.png", "La figure fraternelle"],
+	["/static/images/face/questionne.png", "Le compagnon"],
+	["/static/images/face/nowords.png", "La figure d'autorité"],
+	["/static/images/face/ecrit.png", "Le soignant"],
+	["/static/images/face/reacjeux2.png", "Le protecteur"],
+	["/static/images/face/ouch.png", "L'adversaire"],
+	["/static/images/face/defend2.png", "Le personnage vulnérable"],
+	["/static/images/face/ghghgh.png", "Le personnage magique"],
+	["/static/images/face/stars.png", "Le double de soi"],
+	["/static/images/face/wink.png", "Le médiateur"],
+	["/static/images/face/happy.png", "Le robot / l'être différent"],
 ]
 
 var infoList = [
@@ -30,18 +30,18 @@ var infoList = [
 ]
 
 var textList = [
-	["", "01 Le parent"],
-	["", "02 La figure fraternelle"],
-	["", "03 Le compagnon"],
-	["", "04 La figure d'autorité"],
-	["", "05 Le soignant"],
-	["", "06 Le protecteur"],
-	["", "07 L'adversaire"],
-	["", "08 Le personnage vulnérable"],
-	["", "09 Le personnage magique"],
-	["", "10 Le double de soi"],
-	["", "11 Le médiateur"],
-	["", "12 Le robot / l'être différent"],
+	["", "Le parent"],
+	["", "La figure fraternelle"],
+	["", "Le compagnon"],
+	["", "La figure d'autorité"],
+	["", "Le soignant"],
+	["", "Le protecteur"],
+	["", "L'adversaire"],
+	["", "Le personnage vulnérable"],
+	["", "Le personnage magique"],
+	["", "Le double de soi"],
+	["", "Le médiateur"],
+	["", "Le robot / l'être différent"],
 ]
 
 var commandsList = [

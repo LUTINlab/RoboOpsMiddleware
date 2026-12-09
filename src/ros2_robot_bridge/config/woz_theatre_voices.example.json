@@ -1,51 +1,51 @@
 {
- "01 Le parent": {
+ "Le parent": {
   "Voix 1": {"pitch": 100, "rate": 100, "volume": 80},
   "Voix 2": {"pitch": 160, "rate": 120, "volume": 85},
   "Voix 3": {"pitch": 80, "rate": 85, "volume": 75},
   "Voix 4": {"pitch": 130, "rate": 95, "volume": 80}
  },
- "02 La figure fraternelle": {
+ "La figure fraternelle": {
   "Voix 1": {"pitch": 100, "rate": 100, "volume": 80},
   "Voix 2": {"pitch": 150, "rate": 115, "volume": 85}
  },
- "03 Le compagnon": {
+ "Le compagnon": {
   "Voix 1": {"pitch": 100, "rate": 100, "volume": 80},
   "Voix 2": {"pitch": 120, "rate": 95, "volume": 80}
  },
- "04 La figure d'autorité": {
+ "La figure d'autorité": {
   "Voix 1": {"pitch": 80, "rate": 90, "volume": 90},
   "Voix 2": {"pitch": 100, "rate": 100, "volume": 80}
  },
- "05 Le soignant": {
+ "Le soignant": {
   "Voix 1": {"pitch": 110, "rate": 95, "volume": 80},
   "Voix 2": {"pitch": 100, "rate": 100, "volume": 80}
  },
- "06 Le protecteur": {
+ "Le protecteur": {
   "Voix 1": {"pitch": 90, "rate": 105, "volume": 90},
   "Voix 2": {"pitch": 100, "rate": 100, "volume": 80}
  },
- "07 L'adversaire": {
+ "L'adversaire": {
   "Voix 1": {"pitch": 70, "rate": 110, "volume": 95},
   "Voix 2": {"pitch": 100, "rate": 100, "volume": 80}
  },
- "08 Le personnage vulnérable": {
+ "Le personnage vulnérable": {
   "Voix 1": {"pitch": 140, "rate": 85, "volume": 70},
   "Voix 2": {"pitch": 100, "rate": 100, "volume": 80}
  },
- "09 Le personnage magique": {
+ "Le personnage magique": {
   "Voix 1": {"pitch": 150, "rate": 110, "volume": 85},
   "Voix 2": {"pitch": 100, "rate": 100, "volume": 80}
  },
- "10 Le double de soi": {
+ "Le double de soi": {
   "Voix 1": {"pitch": 120, "rate": 95, "volume": 80},
   "Voix 2": {"pitch": 100, "rate": 100, "volume": 80}
  },
- "11 Le médiateur": {
+ "Le médiateur": {
   "Voix 1": {"pitch": 100, "rate": 100, "volume": 80},
   "Voix 2": {"pitch": 90, "rate": 95, "volume": 85}
  },
- "12 Le robot / l'être différent": {
+ "Le robot / l'être différent": {
   "Voix 1": {"pitch": 100, "rate": 100, "volume": 80},
   "Voix 2": {"pitch": 85, "rate": 90, "volume": 90}
  }
