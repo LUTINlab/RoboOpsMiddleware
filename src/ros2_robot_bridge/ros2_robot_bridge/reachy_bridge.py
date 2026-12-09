@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""
+r"""
     Reachy 2 bridge adapter.
     Traduit les goals ExecuteCommand en appels ReachySDK (gRPC, port 50051).
 
