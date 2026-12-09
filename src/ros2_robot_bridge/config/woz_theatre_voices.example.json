@@ -1,0 +1,15 @@
+{
+ "Le robot identifie les sentiments": {
+  "Voix 1": {"pitch": 100, "rate": 100, "volume": 80},
+  "Voix 2": {"pitch": 160, "rate": 120, "volume": 85},
+  "Voix 3": {"pitch": 80, "rate": 85, "volume": 75},
+  "Voix 4": {"pitch": 130, "rate": 95, "volume": 80}
+ },
+ "Le robot exprime des \u00e9motions": {
+  "Voix 1": {"pitch": 100, "rate": 100, "volume": 80},
+  "Voix 2": {"pitch": 170, "rate": 130, "volume": 90},
+  "Voix 3": {"pitch": 70, "rate": 110, "volume": 95},
+  "Voix 4": {"pitch": 120, "rate": 90, "volume": 80},
+  "Voix 5": {"pitch": 145, "rate": 105, "volume": 85}
+ }
+}

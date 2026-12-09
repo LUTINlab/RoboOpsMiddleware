@@ -31,7 +31,8 @@ from ros2_robot_bridge.nao_tables import BEHAVIORS
 from ros2_robot_bridge.qt_bridge import QTBridge
 from ros2_robot_bridge.story_parser import convertir_texte
 from ros2_robot_bridge.voices import (
-    load_texts as _load_texts, store_texts as _store_texts
+    load_texts as _load_texts, store_texts as _store_texts,
+    load_theatre_voices as _load_theatre_voices,
 )
 
 try:
@@ -1126,6 +1127,12 @@ def _register_routes(app: 'Flask', node: WozNode):
                 _store_texts(data)
             return jsonify({'ok': True})
         return jsonify(_load_texts())
+
+    @app.route('/r/<int:rid>/woz_theatre_voices', methods=['GET'])
+    def robot_woz_theatre_voices(rid):
+        if not _session_ok(rid):
+            return jsonify({'error': 'not logged in'}), 403
+        return jsonify(_load_theatre_voices())
 
     @app.route('/r/<int:rid>/woz_behaviors', methods=['GET'])
     def robot_woz_behaviors(rid):

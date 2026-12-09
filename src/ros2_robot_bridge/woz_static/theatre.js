@@ -220,6 +220,7 @@ var ellipseCommandList = [
 ]
 
 var currentVoice = localStorage.getItem('woz_theatre_voice') || '';
+var theatreVoiceSets = {};
 
 function setTheatreVoice(name) {
 	currentVoice = name;
@@ -229,18 +230,65 @@ function setTheatreVoice(name) {
 	});
 }
 
-$(function () {
-	$.getJSON(WOZ_BASE + '/woz_texts', function (data) {
-		var voices = Object.keys((data && data.presets) || {}).sort();
+// Table des voix d'un bouton de groupe : par convention, la clé de
+// ~/.woz_theatre_voices.json est le texte affiché pour ce groupe.
+function theatreVoiceTable(group_id) {
+	var label = (textList[group_id] && textList[group_id][1]) ||
+		(groupsList[group_id] && groupsList[group_id][1]) || '';
+	if (theatreVoiceSets[label]) return theatreVoiceSets[label];
+	var wanted = label.toLowerCase().trim();
+	for (var name in theatreVoiceSets) {
+		if (name.toLowerCase().trim() === wanted) return theatreVoiceSets[name];
+	}
+	return {};
+}
 
-		if (voices.indexOf(currentVoice) < 0) currentVoice = '';
-		[''].concat(voices).forEach(function (name) {
-			$('<button type="button">')
-				.text(name || 'origine')
-				.data('voice', name)
-				.on('click', function () { setTheatreVoice(name) })
-				.appendTo('#theatre-voices');
-		});
-		setTheatreVoice(currentVoice);
+function renderTheatreVoices(group_id) {
+	var panel = $('#theatre-voices').empty();
+	var voices = Object.keys(theatreVoiceTable(group_id)).sort();
+
+	if (voices.indexOf(currentVoice) < 0) currentVoice = '';
+	[''].concat(voices).forEach(function (name) {
+		$('<button type="button">')
+			.text(name || 'origine')
+			.data('voice', name)
+			.on('click', function () { setTheatreVoice(name) })
+			.appendTo(panel);
 	});
+	panel.show();
+	setTheatreVoice(currentVoice);
+}
+
+function hideTheatreVoices() {
+	$('#theatre-voices').hide();
+}
+
+function commandsVisible() {
+	return $('.commands-list-element:visible').length > 0;
+}
+
+$(function () {
+	$.getJSON(WOZ_BASE + '/woz_theatre_voices', function (data) {
+		theatreVoiceSets = (data && typeof data === 'object' &&
+			!Array.isArray(data)) ? data : {};
+		hideTheatreVoices();
+	});
+
+	var origDblClick = window.groupButtonDblClick;
+	window.groupButtonDblClick = function (placeholderId) {
+		origDblClick(placeholderId);
+		renderTheatreVoices(parseInt(placeholderId.split('-')[2], 10));
+	};
+
+	var origClick = window.groupButtonClick;
+	window.groupButtonClick = function (placeholderId) {
+		origClick(placeholderId);
+		if (!commandsVisible()) hideTheatreVoices();
+	};
+
+	var origShowInfo = window.showInfo;
+	window.showInfo = function () {
+		origShowInfo();
+		if (!commandsVisible()) hideTheatreVoices();
+	};
 });

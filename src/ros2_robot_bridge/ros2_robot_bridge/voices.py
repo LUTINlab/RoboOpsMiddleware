@@ -2,6 +2,7 @@ import json
 import os
 
 TEXTS_PATH = os.path.join(os.path.expanduser('~'), '.woz_texts.json')
+THEATRE_PATH = os.path.join(os.path.expanduser('~'), '.woz_theatre_voices.json')
 
 RESET = "\\rst\\"
 
@@ -20,6 +21,23 @@ def load_texts():
         return {'texts': {}, 'presets': {}}
 
 
+def load_theatre_voices():
+    """Contenu de ~/.woz_theatre_voices.json, {table: {voix: {pitch, rate, volume}}}.
+
+    Chaque clé de premier niveau est le nom d'une table de voix, par convention
+    le texte du bouton de groupe du théâtre qui l'utilise.
+    """
+    try:
+        with open(THEATRE_PATH, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {table: voices for table, voices in data.items()
+            if isinstance(voices, dict)}
+
+
 def store_texts(data):
     tmp = TEXTS_PATH + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:
@@ -36,6 +54,11 @@ def preset_to_tags(preset):
 
 def voice_tags(name):
     preset = load_texts()['presets'].get(name) if name else None
+    if not isinstance(preset, dict):
+        for voices in load_theatre_voices().values():
+            if isinstance(voices.get(name), dict):
+                preset = voices[name]
+                break
     if not isinstance(preset, dict):
         return ''
     return RESET + preset_to_tags(preset)
