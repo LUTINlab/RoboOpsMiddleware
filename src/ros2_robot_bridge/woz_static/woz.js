@@ -798,10 +798,13 @@ function getGroupDiv(placeholderId, translationX, translationY, imageInfo) {
 
 	div += "<div id='" + placeholderId + "' class='placeholder' name='" + placeholderId + "' ";
 	// div += "style='transform: rotate(" + currAngle + "deg) translate(" + translation + ") rotate(-" + currAngle + "deg);'>"
-	div += "style='transform:  translate(" + translationX + "em, " + translationY + "em);'>"
+	div += "style='transform:  translate(" + translationX + "em, " + translationY + "em);' ";
+	if (imageInfo[0].length || imageInfo[1].length) {
+		div += "onClick='groupButtonDblClick(\"" + placeholderId + "\")' ";
+	}
+	div += ">"
 	if (imageInfo[0].length) {
-		div += "<img src='" + imageInfo[0] + "' width='100\%' alt='" + imageInfo[1] + "' ";
-		div += "onClick='groupButtonDblClick(\"" + placeholderId + "\")' />"
+		div += "<img src='" + imageInfo[0] + "' width='100\%' alt='" + imageInfo[1] + "' />"
 	}
 	else
 		div += "<p>" + imageInfo[1] + "</p>";

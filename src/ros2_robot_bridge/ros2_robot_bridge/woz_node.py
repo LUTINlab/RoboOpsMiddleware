@@ -32,7 +32,7 @@ from ros2_robot_bridge.qt_bridge import QTBridge
 from ros2_robot_bridge.story_parser import convertir_texte
 from ros2_robot_bridge.voices import (
     load_texts as _load_texts, store_texts as _store_texts,
-    load_theatre_voices as _load_theatre_voices,
+    load_theatre_voices as _load_theatre_voices, voice_tags as _voice_tags,
 )
 
 try:
@@ -1029,6 +1029,9 @@ def _register_routes(app: 'Flask', node: WozNode):
             rate = max(50, min(400, int(payload.get('rate', 100))))
             volume = max(0, min(100, int(payload.get('volume', 80))))
             tags = '\\rst\\'
+            voice = str(payload.get('voice', ''))
+            if voice:
+                tags += _voice_tags(voice)
             if pitch != 100:
                 tags += '\\vct=%d\\ ' % pitch
             if rate != 100:
