@@ -50,6 +50,11 @@ def _make_bridge_nodes(host, robot_type):
                     name="qt_bridge", namespace=ns, output="screen",
                     ros_arguments=["--log-level", L("log_level")],
                     parameters=[{"qt_host": host, "qt_port": L("qt_port")}])
+    if robot_type == "reachy":
+        return Node(package="ros2_robot_bridge", executable="reachy_node.py",
+                    name="reachy_bridge", namespace=ns, output="screen",
+                    ros_arguments=["--log-level", L("log_level")],
+                    parameters=[{"reachy_host": host, "reachy_port": L("reachy_port")}])
     return Node(package="ros2_robot_bridge", executable="nao_bridge.py",
                 name="nao_bridge", namespace=ns, output="screen",
                 ros_arguments=["--log-level", L("log_level")],
@@ -60,11 +65,13 @@ def _make_nodes(context, *args, **kwargs):
     L = LaunchConfiguration
     nao_hosts = _split(L("naoqi_host").perform(context))
     qt_hosts = _split(L("qt_host").perform(context))
+    reachy_hosts = _split(L("reachy_host").perform(context))
     woz_enabled = L("woz").perform(context).lower() == "true"
     sensors_enabled = L("sensors").perform(context).lower() == "true"
 
     robots = [(h, "nao") for h in nao_hosts] + [(h, "qtrobot")
-                                                for h in qt_hosts]
+                                                for h in qt_hosts] + \
+        [(h, "reachy") for h in reachy_hosts]
     nodes = []
     if not woz_enabled:
         for host, robot_type in robots:
@@ -82,6 +89,8 @@ def _make_nodes(context, *args, **kwargs):
             params["naoqi_hosts"] = nao_hosts
         if qt_hosts:
             params["qt_hosts"] = qt_hosts
+        if reachy_hosts:
+            params["reachy_hosts"] = reachy_hosts
 
         nodes.append(Node(
             package="ros2_robot_bridge", executable="woz_node.py",
@@ -111,6 +120,10 @@ def generate_launch_description() -> LaunchDescription:
                               description="IP address of QTrobot rosbridge"),
         DeclareLaunchArgument("qt_port",        default_value="9090",
                               description="rosbridge port on QTrobot side"),
+        DeclareLaunchArgument("reachy_host",    default_value="",
+                              description="IP address of the Reachy 2 robot"),
+        DeclareLaunchArgument("reachy_port",    default_value="50051",
+                              description="gRPC SDK port on the Reachy 2 side"),
         DeclareLaunchArgument("queue_commands",   default_value="false",
                               description="Buffer commands for sequential execution"),
         DeclareLaunchArgument("sensor_poll_hz",   default_value="20.0",

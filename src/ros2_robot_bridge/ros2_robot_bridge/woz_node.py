@@ -29,6 +29,7 @@ from ros2_robot_bridge.base_bridge import (
 from ros2_robot_bridge.nao_bridge import NaoBridge
 from ros2_robot_bridge.nao_tables import BEHAVIORS
 from ros2_robot_bridge.qt_bridge import QTBridge
+from ros2_robot_bridge.reachy_bridge import ReachyBridge
 from ros2_robot_bridge.story_parser import convertir_texte
 from ros2_robot_bridge.voices import (
     load_texts as _load_texts, store_texts as _store_texts
@@ -143,7 +144,8 @@ class RobotSession:
 
         # Déduit du type de bridge, sert pour les tables de gestes, de led et
         # les topics des sensors
-        self.robot_type = "qtrobot" if isinstance(bridge, QTBridge) else "nao"
+        self.robot_type = "qtrobot" if isinstance(bridge, QTBridge) else \
+            "reachy" if isinstance(bridge, ReachyBridge) else "nao"
 
         # Langue parlée par défaut, fixée une fois à la création, puis passé à
         # chaque goal 'speak'
@@ -648,6 +650,7 @@ class WozNode(Node):
         # Robots ajoutés au lancement, passé en argument de ros2 launch ...
         self.declare_parameter('naoqi_hosts', Parameter.Type.STRING_ARRAY)
         self.declare_parameter('qt_hosts', Parameter.Type.STRING_ARRAY)
+        self.declare_parameter('reachy_hosts', Parameter.Type.STRING_ARRAY)
 
         self.declare_parameter('sensors', False)
         self.declare_parameter('sound_sensitivity', 0.5)
@@ -676,6 +679,10 @@ class WozNode(Node):
             self.add_robot(host, 'nao')
         for host in qt_hosts:
             self.add_robot(host, 'qtrobot')
+        reachy_hosts = self.get_parameter_or(
+            'reachy_hosts', empty('reachy_hosts')).value
+        for host in reachy_hosts:
+            self.add_robot(host, 'reachy')
 
         self._discovery = RobotDiscovery()
         self._discovery.start()
@@ -731,7 +738,8 @@ class WozNode(Node):
             Crée et enregistre une session robot, lance la connexion en async
             (non bloquant)
             robot_type : 'nao' (ou 'pepper') -> NaoBridge,
-                         'qtrobot' -> QTBridge
+                         'qtrobot' -> QTBridge,
+                         'reachy' -> ReachyBridge
             Le namespace est déduit du dernier octet de l'IP
         """
 
@@ -749,6 +757,8 @@ class WozNode(Node):
 
         if robot_type == "qtrobot":
             bridge = QTBridge(rid, host, ns)
+        elif robot_type == "reachy":
+            bridge = ReachyBridge(rid, host, ns)
         else:
             bridge = NaoBridge(rid, host, ns, sensors=self._sensors_enabled,
                                sound_sensitivity=self._sound_sensitivity)
@@ -853,7 +863,12 @@ def _register_routes(app: 'Flask', node: WozNode):
             if not robot_ip:
                 error = "Veuillez entrer l'adresse IP du robot."
             else:
-                port = 9090 if robot_type == 'qtrobot' else 9559
+                if robot_type == 'qtrobot':
+                    port = 9090
+                elif robot_type == 'reachy':
+                    port = 50051
+                else:
+                    port = 9559
                 try:
                     with socket.create_connection((robot_ip, port), timeout=4):
                         pass
