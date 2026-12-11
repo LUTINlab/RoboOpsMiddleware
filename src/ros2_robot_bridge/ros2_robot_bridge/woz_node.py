@@ -1086,10 +1086,14 @@ def _register_routes(app: 'Flask', node: WozNode):
             y = max(-1.0, min(1.0, float(head.get('y', 0))))
             yaw = -x * HEAD_YAW_MAX
             pitch = y * (HEAD_PITCH_UP_MAX if y > 0 else HEAD_PITCH_DOWN_MAX)
+            if getattr(session, 'robot_type', '') == 'reachy':
+                motion_name = f'head_yaw={yaw:.1f}, head_pitch={pitch:.1f}'
+            else:
+                motion_name = f'HeadYaw:{math.radians(yaw):.4f},HeadPitch:{
+                    math.radians(pitch):.4f}'
             session.exec_cmd(
                 action='move',
-                motion_name=f'HeadYaw:{math.radians(yaw):.4f},HeadPitch:{
-                    math.radians(pitch):.4f}',
+                motion_name=motion_name,
                 mode=PREEMPT,
                 speed=0.15,
             )
