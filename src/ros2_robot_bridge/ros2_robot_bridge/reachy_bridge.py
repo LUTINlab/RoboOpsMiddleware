@@ -157,8 +157,11 @@ class ReachyBridge(RobotBridge):
             )
             self.get_logger().info(
                 "[ReachyBridge] connected — head, antennas & audio available.")
+            self._reachy.wake_up()
+            self._reachy.enable_motors()
             if self._keepalive_timer is None:
-                self._keepalive_timer = self.create_timer(60.0, self._keepalive)
+                self._keepalive_timer = self.create_timer(
+                    60.0, self._keepalive)
         except Exception as exc:
             self.get_logger().warning(
                 f"[ReachyBridge] connect failed: {exc} — commands in dry-run "
@@ -166,6 +169,8 @@ class ReachyBridge(RobotBridge):
             self._reachy = None
 
     def disconnect(self):
+        self._reachy.goto_sleep()
+        self._reachy.disable_motors()
         timer, self._keepalive_timer = self._keepalive_timer, None
         if timer is not None:
             try:
@@ -182,7 +187,8 @@ class ReachyBridge(RobotBridge):
     def _keepalive(self):
         if self.connected or self._reconnect_lock.locked():
             return
-        self.get_logger().warning("[ReachyBridge] daemon unreachable — reconnecting.")
+        self.get_logger().warning(
+            "[ReachyBridge] daemon unreachable — reconnecting.")
         threading.Thread(target=self._reconnect, daemon=True).start()
 
     def _reconnect(self):
@@ -253,7 +259,8 @@ class ReachyBridge(RobotBridge):
             — pip install pyttsx3 ne suffit pas sans la bibliothèque système
             espeak. Retourne (None, 0.0) si aucun moteur n'est disponible.
         """
-        wav_path = tempfile.gettempdir() + f"/woz_tts_{int(time.time() * 1000)}.wav"
+        wav_path = tempfile.gettempdir(
+        ) + f"/woz_tts_{int(time.time() * 1000)}.wav"
         speed = _espeak_speed(rate)
         vol_int = max(0, min(200, int(vol * 2)))
         if _HAS_PYTTSX3:
@@ -295,7 +302,8 @@ class ReachyBridge(RobotBridge):
             subprocess.run(cmd, check=True, timeout=60)
             return wav_path, _wav_duration(wav_path)
         except Exception as exc:
-            self.get_logger().error(f"[ReachyBridge] TTS synthesis failed: {exc}")
+            self.get_logger().error(
+                f"[ReachyBridge] TTS synthesis failed: {exc}")
             return None, 0.0
 
     def _play_samples(self, cancel, wav_path, duration):
@@ -444,7 +452,8 @@ class ReachyBridge(RobotBridge):
                 if antennas is not None:
                     antennas_rad = [math.radians(antennas[0]),
                                     math.radians(antennas[1])]
-                yaw_rad = math.radians(body_yaw) if body_yaw is not None else None
+                yaw_rad = math.radians(
+                    body_yaw) if body_yaw is not None else None
                 self._reachy.goto_target(
                     head=head, antennas=antennas_rad, body_yaw=yaw_rad,
                     duration=max(0.15, dur / speed))
@@ -473,7 +482,8 @@ class ReachyBridge(RobotBridge):
                     f"[ReachyBridge] walk '{name}' → penchement "
                     f"x={x_mm}mm y={y_mm}mm")
                 self._reachy.goto_target(
-                    head=create_head_pose(x=x_mm, y=y_mm, degrees=True, mm=True),
+                    head=create_head_pose(
+                        x=x_mm, y=y_mm, degrees=True, mm=True),
                     duration=duration_s)
         except Exception as exc:
             if cancel.is_set():
@@ -500,7 +510,8 @@ class ReachyBridge(RobotBridge):
             antennas_rad = [math.radians(right), math.radians(left)]
         yaw_rad = math.radians(body_yaw) if body_yaw is not None else None
         self.get_logger().info(
-            f"[ReachyBridge] goto head=({head_yaw}, {head_pitch}, {head_roll}) "
+            f"[ReachyBridge] goto head=({head_yaw}, {
+                head_pitch}, {head_roll}) "
             f"antennas={antennas} body_yaw={body_yaw} in {duration:.1f}s")
         try:
             self._reachy.goto_target(
@@ -522,7 +533,8 @@ class ReachyBridge(RobotBridge):
             support d'expression selon l'émotion demandée.
         """
         cancel = self._cancel()
-        duration = max(0.5, msg.duration_ms / 1000.0) if msg.duration_ms > 0 else 3.0
+        duration = max(0.5, msg.duration_ms /
+                       1000.0) if msg.duration_ms > 0 else 3.0
         emotion = (msg.emotion or "neutral").lower().strip()
         if msg.led_name:
             self.get_logger().warning(
@@ -535,7 +547,8 @@ class ReachyBridge(RobotBridge):
             return
         amplitude, cycles = REACHY_EMOTIONS.get(
             emotion, REACHY_EMOTIONS["neutral"])
-        self.get_logger().info(f"[ReachyBridge] display '{emotion}' (antennes)")
+        self.get_logger().info(
+            f"[ReachyBridge] display '{emotion}' (antennes)")
         try:
             for _ in range(cycles):
                 if cancel.is_set():
@@ -597,7 +610,8 @@ class ReachyBridge(RobotBridge):
         """
         self.get_logger().debug(f"[ReachyBridge] interrupt '{channel}'")
         if channel == "speech":
-            media = getattr(self._reachy, "media", None) if self._reachy else None
+            media = getattr(self._reachy, "media",
+                            None) if self._reachy else None
             if media is not None:
                 self._safe("stop_playing", lambda: media.stop_playing())
         elif channel == "motion":
@@ -632,6 +646,7 @@ _MOTOR_IDS = {
     "head": ["stewart_1", "stewart_2", "stewart_3",
              "stewart_4", "stewart_5", "stewart_6"],
 }
+
 
 def _split_voice_tags(raw):
     """
