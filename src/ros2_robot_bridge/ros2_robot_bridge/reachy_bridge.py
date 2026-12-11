@@ -31,6 +31,11 @@ import rclpy
 
 from ros2_robot_bridge.action import ExecuteCommand
 from ros2_robot_bridge.base_bridge import RobotBridge
+from ros2_robot_bridge.reachy_tables import (
+    REACHY_GESTURES, REACHY_EMOTIONS, REACHY_POSTURES, REACHY_WALK_CMDS,
+    QT_TO_REACHY_MOTION, NAO_TO_REACHY_MOTION,
+    QT_TO_REACHY_BEHAVIOR, NAO_TO_REACHY_BEHAVIOR,
+)
 from rclpy.executors import MultiThreadedExecutor
 
 try:
@@ -307,54 +312,157 @@ class ReachyBridge(RobotBridge):
 
     def do_move(self, msg: ExecuteCommand.Goal):
         """
-            Dispatch : posture → rotation du corps → tête/antennes.
-            motion_name accepte 'wake_up', 'sleep', 'turn_left', 'turn_right',
-            ou une liste de consignes 'head_yaw=20, head_pitch=10,
-            antennas=45,45' (degrés).
+            Dispatch : behavior → mapping QT/NAO → geste → marche → posture →
+            consignes directes. Synchrone, suit le modèle de NaoBridge.
         """
         cancel = self._cancel()
         name = (msg.motion_name or "").strip()
         if not name:
             self.get_logger().warning("[ReachyBridge] move: motion_name vide")
             return
+        speed = msg.speed if msg.speed > 0 else 0.5
+        speed = min(1.0, max(0.1, speed))
         if self._reachy is None:
             self.get_logger().warning(
                 f"[ReachyBridge][DRY-RUN] move '{name}' (Reachy Mini not connected)")
             return
 
-        key = name.lower().replace(" ", "")
-        duration = max(0.5, msg.duration_ms / 1000.0) if msg.duration_ms > 0 else 2.0
-        if key in ("stand", "wake_up"):
-            self._reachy.wake_up()
+        key = name.lower().replace(" ", "_")
+        for table in (QT_TO_REACHY_BEHAVIOR, NAO_TO_REACHY_BEHAVIOR):
+            if key in table:
+                mapped = table[key]
+                if mapped is None:
+                    self.get_logger().debug(
+                        f"[ReachyBridge] move: '{name}' has no Reachy "
+                        "equivalent — skipped.")
+                    return
+                self.get_logger().debug(
+                    f"[ReachyBridge] move: '{name}' → '{mapped}'")
+                key = mapped
+                break
+
+        if key not in REACHY_GESTURES:
+            for table in (NAO_TO_REACHY_MOTION, QT_TO_REACHY_MOTION):
+                if key in table:
+                    mapped = table[key]
+                    if mapped is None:
+                        self.get_logger().debug(
+                            f"[ReachyBridge] move: '{name}' has no Reachy "
+                            "equivalent — skipped.")
+                        return
+                    self.get_logger().debug(
+                        f"[ReachyBridge] move: '{name}' → '{mapped}'")
+                    key = mapped
+                    break
+
+        if key in REACHY_GESTURES:
+            self._execute_gesture(key, speed, cancel)
             return
-        if key == "sleep":
-            self._reachy.goto_sleep()
+
+        if key in REACHY_WALK_CMDS:
+            duration = max(0.5, msg.duration_ms / 1000.0) \
+                if msg.duration_ms > 0 else 1.0
+            self._do_walk(key, speed, duration, cancel)
             return
-        if key in _TURN_CMDS:
-            yaw_deg = _TURN_CMDS[key] * (msg.speed or 0.3) * duration
-            self._do_goto(body_yaw=yaw_deg, duration=duration)
+
+        if key in REACHY_POSTURES:
+            posture = REACHY_POSTURES[key]
+            self.get_logger().info(f"[ReachyBridge] posture → {posture}")
+            try:
+                if posture == "wake_up":
+                    self._reachy.wake_up()
+                else:
+                    self._reachy.goto_sleep()
+            except Exception as exc:
+                if cancel.is_set():
+                    return
+                self._on_sdk_error("posture", exc)
+                raise
             return
 
         targets = _parse_targets(name)
         if targets:
-            self._do_goto(duration=duration, **targets)
+            duration = max(0.5, msg.duration_ms / 1000.0) \
+                if msg.duration_ms > 0 else 2.0
+            self._do_direct(name, duration, cancel, **targets)
             return
 
         raise ValueError(
-            f"unknown motion_name '{msg.motion_name}'. Use wake_up, sleep, "
-            f"turn_left, turn_right or 'head_yaw=20, head_pitch=10, "
-            "antennas=45,45'.")
+            f"unknown motion_name '{msg.motion_name}'. Valid gestures: "
+            f"{', '.join(sorted(REACHY_GESTURES.keys()))}, walks: "
+            f"{', '.join(sorted(REACHY_WALK_CMDS.keys()))}, postures: "
+            f"{', '.join(sorted(REACHY_POSTURES.keys()))} or "
+            "'head_yaw=20, head_pitch=10, antennas=45,45'.")
 
-    def _do_goto(self, duration=2.0, head_yaw=None, head_pitch=None,
-                 head_roll=None, antennas=None, body_yaw=None):
+    def _execute_gesture(self, name, speed, cancel):
         """
-            goto_target avec des consignes en degrés converties pour le SDK.
-            Bloquant (attente de la fin de l'interpolation côté daemon).
+            Joue les pas du geste (tête, antennes, body_yaw), chaque
+            goto_target bloquant jusqu'à la fin de son interpolation.
         """
-        cancel = self._cancel()
+        from reachy_mini.utils import create_head_pose
+        steps = REACHY_GESTURES[name]
+        self.get_logger().info(
+            f"[ReachyBridge] gesture → {name} ({len(steps)} steps)")
+        try:
+            for yaw, pitch, roll, antennas, body_yaw, dur in steps:
+                if cancel.is_set():
+                    return
+                head = None
+                if any(v is not None for v in (yaw, pitch, roll)):
+                    head = create_head_pose(
+                        yaw=yaw or 0.0, pitch=pitch or 0.0,
+                        roll=roll or 0.0, degrees=True, mm=True)
+                antennas_rad = None
+                if antennas is not None:
+                    antennas_rad = [math.radians(antennas[0]),
+                                    math.radians(antennas[1])]
+                yaw_rad = math.radians(body_yaw) if body_yaw is not None else None
+                self._reachy.goto_target(
+                    head=head, antennas=antennas_rad, body_yaw=yaw_rad,
+                    duration=max(0.15, dur / speed))
+        except Exception as exc:
+            if cancel.is_set():
+                return
+            self._on_sdk_error("gesture", exc)
+            raise
+
+    def _do_walk(self, name, speed, duration_s, cancel):
+        """
+            Reachy Mini ne se déplace pas : les translations deviennent des
+            penchements de tête, les rotations du body_yaw.
+        """
+        from reachy_mini.utils import create_head_pose
+        x_mm, y_mm, yaw_deg_s = REACHY_WALK_CMDS[name]
+        try:
+            if yaw_deg_s:
+                yaw_deg = yaw_deg_s * speed * duration_s
+                self.get_logger().info(
+                    f"[ReachyBridge] walk '{name}' → body_yaw {yaw_deg:.1f}°")
+                self._reachy.goto_target(
+                    body_yaw=math.radians(yaw_deg), duration=duration_s)
+            else:
+                self.get_logger().info(
+                    f"[ReachyBridge] walk '{name}' → penchement "
+                    f"x={x_mm}mm y={y_mm}mm")
+                self._reachy.goto_target(
+                    head=create_head_pose(x=x_mm, y=y_mm, degrees=True, mm=True),
+                    duration=duration_s)
+        except Exception as exc:
+            if cancel.is_set():
+                return
+            self._on_sdk_error("walk", exc)
+            raise
+
+    def _do_direct(self, name, duration, cancel, head_yaw=None,
+                   head_pitch=None, head_roll=None, antennas=None,
+                   body_yaw=None):
+        """
+            Consignes directes en degrés via goto_target
+            ('head_yaw=20, head_pitch=10, antennas=45,45').
+        """
+        from reachy_mini.utils import create_head_pose
         head = None
         if any(v is not None for v in (head_yaw, head_pitch, head_roll)):
-            from reachy_mini.utils import create_head_pose
             head = create_head_pose(
                 yaw=head_yaw or 0.0, pitch=head_pitch or 0.0,
                 roll=head_roll or 0.0, degrees=True, mm=True)
@@ -397,8 +505,8 @@ class ReachyBridge(RobotBridge):
             self.get_logger().warning(
                 f"[ReachyBridge][DRY-RUN] display '{emotion}' (Reachy Mini not connected)")
             return
-        amplitude, cycles = _ANTENNA_EMOTIONS.get(
-            emotion, _ANTENNA_EMOTIONS["neutral"])
+        amplitude, cycles = REACHY_EMOTIONS.get(
+            emotion, REACHY_EMOTIONS["neutral"])
         self.get_logger().info(f"[ReachyBridge] display '{emotion}' (antennes)")
         try:
             for _ in range(cycles):
@@ -490,26 +598,12 @@ class ReachyBridge(RobotBridge):
             threading.Thread(target=self._reconnect, daemon=True).start()
 
 
-_TURN_CMDS = {"turn_left": 1.0, "turn_right": -1.0}
-
 _MOTOR_IDS = {
     "antennas": ["right_antenna", "left_antenna"],
     "antenna": ["right_antenna", "left_antenna"],
     "head": ["stewart_1", "stewart_2", "stewart_3",
              "stewart_4", "stewart_5", "stewart_6"],
 }
-
-_ANTENNA_EMOTIONS = {
-    "neutral": (10.0, 1),
-    "happy": (45.0, 2),
-    "joy": (45.0, 2),
-    "surprised": (60.0, 2),
-    "sad": (15.0, 1),
-    "angry": (50.0, 3),
-    "excited": (60.0, 3),
-    "curious": (25.0, 2),
-}
-
 
 def _split_voice_tags(raw):
     """
@@ -581,7 +675,7 @@ def _wav_to_float32(wav_path):
 
 def _parse_targets(spec):
     """
-        'head_yaw=20, head_pitch=10, antennas=45,45' → kwargs pour _do_goto.
+        'head_yaw=20, head_pitch=10, antennas=45,45' → kwargs pour _do_direct.
     """
     targets = {}
     for chunk in spec.split(","):
