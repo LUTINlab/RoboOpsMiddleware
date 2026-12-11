@@ -19,6 +19,7 @@ r"""
 """
 
 import math
+import os
 import re
 import subprocess
 import tempfile
@@ -240,30 +241,41 @@ class ReachyBridge(RobotBridge):
     def _synthesize(self, text, lang, pitch, rate, vol):
         """
             Génère un WAV local, retourne (chemin, durée estimée en secondes).
-            Retourne (None, 0.0) si aucun moteur TTS n'est disponible.
+            pyttsx3 est tenté en premier, avec repli sur le binaire espeak(-ng)
+            — pip install pyttsx3 ne suffit pas sans la bibliothèque système
+            espeak. Retourne (None, 0.0) si aucun moteur n'est disponible.
         """
         wav_path = tempfile.gettempdir() + f"/woz_tts_{int(time.time() * 1000)}.wav"
         speed = _espeak_speed(rate)
         vol_int = max(0, min(200, int(vol * 2)))
-        try:
-            if _HAS_PYTTSX3:
+        if _HAS_PYTTSX3:
+            try:
                 engine = pyttsx3.init()
                 engine.setProperty("rate", speed)
                 engine.setProperty("volume", max(0.0, min(1.0, vol / 100.0)))
                 engine.save_to_file(text, wav_path)
                 engine.runAndWait()
                 engine.stop()
-            else:
-                binary = _espeak_binary()
-                if binary is None:
-                    return None, 0.0
-                cmd = [binary, "-v", lang, "-s", str(speed), "-w", wav_path]
-                if pitch is not None:
-                    cmd += ["-p", str(max(0, min(99, pitch)))]
-                if vol is not None:
-                    cmd += ["-a", str(vol_int)]
-                cmd.append(text)
-                subprocess.run(cmd, check=True, timeout=60)
+                if os.path.exists(wav_path) and os.path.getsize(wav_path) > 44:
+                    return wav_path, _wav_duration(wav_path)
+            except Exception as exc:
+                self.get_logger().debug(
+                    f"[ReachyBridge] pyttsx3 failed ({exc}) — fallback espeak")
+        binary = _espeak_binary()
+        if binary is None:
+            self.get_logger().warning(
+                "[ReachyBridge] aucun moteur TTS : pip install pyttsx3 ne "
+                "suffit pas, il faut aussi la bibliothèque système "
+                "(sudo apt install espeak-ng)")
+            return None, 0.0
+        try:
+            cmd = [binary, "-v", lang, "-s", str(speed), "-w", wav_path]
+            if pitch is not None:
+                cmd += ["-p", str(max(0, min(99, pitch)))]
+            if vol is not None:
+                cmd += ["-a", str(vol_int)]
+            cmd.append(text)
+            subprocess.run(cmd, check=True, timeout=60)
             return wav_path, _wav_duration(wav_path)
         except Exception as exc:
             self.get_logger().error(f"[ReachyBridge] TTS synthesis failed: {exc}")
@@ -301,7 +313,6 @@ class ReachyBridge(RobotBridge):
 
     def _safe_remove(self, wav_path):
         try:
-            import os
             os.remove(wav_path)
         except OSError:
             pass
