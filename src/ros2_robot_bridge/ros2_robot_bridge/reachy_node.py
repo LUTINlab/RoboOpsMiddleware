@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
-    Reachy 2 node entry point.
+    Reachy Mini node entry point.
     Lance un ReachyBridge en standalone, équivalent de nao_bridge.py pour un
-    robot Reachy 2 (gRPC, port 50051 par défaut).
+    robot Reachy Mini (daemon FastAPI/WebSocket, port 8000 par défaut).
 
     Usage :
       ros2 run ros2_robot_bridge reachy_node.py --ros-args \
-          -p reachy_host:=192.168.1.200 -p reachy_port:=50051
+          -p reachy_host:=192.168.1.200 -p reachy_port:=8000
 
     Envoyer une commande :
       ros2 topic pub --once /reachy_200/robot_cmd ros2_robot_bridge/msg/RobotCmd \

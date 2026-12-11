@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 r"""
-    Reachy 2 bridge adapter.
-    Traduit les goals ExecuteCommand en appels ReachySDK (gRPC, port 50051).
+    Reachy Mini bridge adapter.
+    Traduit les goals ExecuteCommand en appels ReachyMiniSDK via le daemon du
+    robot (FastAPI + WebSocket, port 8000 par défaut, mDNS reachy-mini.local).
 
-    Le SDK Reachy 2 n'a pas de synthèse vocale : l'API audio ne permet que
-    d'uploader et de jouer des fichiers. do_speak() synthétise donc la parole
-    localement (pyttsx3 ou espeak-ng), envoie le WAV au robot puis le joue.
-    Les tags Acapela (\rst\, \vct=, \rspd=, \vol=) produits par voices.py ne
-    sont pas compris par Reachy : ils sont retirés du texte et leurs valeurs
-    sont appliquées à la synthèse (vitesse, hauteur, volume).
+    Le SDK Reachy Mini n'a pas de synthèse vocale ni de contrôle du volume :
+    l'audio passe par des échantillons float32 16 kHz. do_speak() synthétise
+    donc la parole localement (pyttsx3 ou espeak-ng), convertit le WAV en
+    échantillons 16 kHz et les joue via media.push_audio_sample(). Les tags
+    Acapela (\rst\, \vct=, \rspd=, \vol=) produits par voices.py ne sont pas
+    compris par Reachy Mini : ils sont retirés du texte et leurs valeurs sont
+    appliquées à la synthèse (vitesse, hauteur, volume).
 
-    Mouvements : postures standard (goto_posture), base mobile (goto),
-    articulations via motion_name de la forme "joint=value, joint=value".
-    Affichage : Reachy n'a pas de LEDs d'émotion, les antennes servent de
-    support d'expression.
+    Mouvements : tête (plateforme de Stewart), antennes et body_yaw via
+    goto_target, postures wake_up / goto_sleep, raideur via enable_motors /
+    disable_motors. Pas de bras ni de base mobile. Affichage : les antennes
+    servent de support d'expression.
 """
 
 import math
@@ -22,6 +24,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import urllib.request
 import wave
 
 import rclpy
@@ -31,10 +34,16 @@ from ros2_robot_bridge.base_bridge import RobotBridge
 from rclpy.executors import MultiThreadedExecutor
 
 try:
-    from reachy2_sdk import ReachySDK
-    _HAS_REACHY2_SDK = True
+    from reachy_mini import ReachyMini
+    _HAS_REACHY_MINI_SDK = True
 except ImportError:
-    _HAS_REACHY2_SDK = False
+    _HAS_REACHY_MINI_SDK = False
+
+try:
+    import numpy as np
+    _HAS_NUMPY = True
+except ImportError:
+    _HAS_NUMPY = False
 
 try:
     import pyttsx3
@@ -50,27 +59,27 @@ _ESPEAK_VOICES = {
     "en": "en-us",
 }
 
-_WALK_CMDS = {"forward", "backward", "left", "right", "turn_left", "turn_right"}
+_TARGET_SAMPLE_RATE = 16000
 
 _TAG_RE = re.compile(r"\\(rst|vct|rspd|vol)(?:=(-?\d+))?\\", re.IGNORECASE)
 
 
 class ReachyBridge(RobotBridge):
     """
-        Bridge adaptateur Reachy 2 : ReachySDK (gRPC) → commandes du robot.
+        Bridge adaptateur Reachy Mini : ReachyMiniSDK → daemon du robot.
 
-        Reachy 2 n'a ni LEDs ni TTS embarqué : speak passe par une synthèse
-        locale uploadée sur le robot, display anime les antennes. Erreurs
-        gérées :
-            - SDK absent ou gRPC injoignable -> mode dry-run, les commandes
+        Reachy Mini n'a ni bras, ni base mobile, ni LEDs, ni TTS embarqué :
+        speak passe par une synthèse locale jouée sur le haut-parleur du robot,
+        display anime les antennes. Erreurs gérées :
+            - SDK absent ou daemon injoignable -> mode dry-run, les commandes
               sont loggées
-            - Reconnexion automatique : keepalive 60s
+            - Reconnexion automatique : keepalive 60s (ping HTTP du daemon)
     """
 
     SUPPORTED_TYPES = ("reachy",)
 
     def __init__(self, id: int, host: str, namespace: str = "",
-                 port: int = 50051):
+                 port: int = 8000):
         node_name = "reachy_bridge_" + str(id)
         super().__init__(node_name, namespace=namespace)
 
@@ -93,18 +102,21 @@ class ReachyBridge(RobotBridge):
 
     @property
     def connected(self):
-        r = self._reachy
+        if self._reachy is None:
+            return False
         try:
-            return r is not None and r.is_connected()
+            url = f"http://{self._host}:{self._port}/"
+            with urllib.request.urlopen(url, timeout=3):
+                return True
         except Exception:
             return False
 
     def connect(self):
         """
-            Ouvre la connexion gRPC (bloquant), no-op si déjà connecté.
+            Ouvre la connexion au daemon (bloquant), no-op si déjà connecté.
         """
         with self._connect_lock:
-            if self.connected:
+            if self._reachy is not None:
                 return
             self._connect_impl()
 
@@ -116,20 +128,21 @@ class ReachyBridge(RobotBridge):
         self._port = self.get_parameter(
             "reachy_port").get_parameter_value().integer_value
 
-        if not _HAS_REACHY2_SDK:
+        if not _HAS_REACHY_MINI_SDK:
             self.get_logger().warning(
-                "[ReachyBridge] reachy2-sdk not installed — dry-run mode.")
+                "[ReachyBridge] reachy-mini SDK not installed — dry-run mode.")
             return
         try:
             self.get_logger().info(
-                f"[ReachyBridge] Connecting to Reachy 2 @ {self._host}:{self._port} ...")
-            reachy = ReachySDK(host=self._host, sdk_port=self._port)
-            if not reachy.is_connected():
-                raise ConnectionError("gRPC handshake failed")
-            self._reachy = reachy
+                f"[ReachyBridge] Connecting to Reachy Mini daemon @ "
+                f"{self._host}:{self._port} ...")
+            self._reachy = ReachyMini(
+                host=self._host,
+                port=self._port,
+                connection_mode="network",
+            )
             self.get_logger().info(
-                "[ReachyBridge] connected — head, arms, mobile base & audio "
-                "available.")
+                "[ReachyBridge] connected — head, antennas & audio available.")
             if self._keepalive_timer is None:
                 self._keepalive_timer = self.create_timer(60.0, self._keepalive)
         except Exception as exc:
@@ -148,25 +161,25 @@ class ReachyBridge(RobotBridge):
         reachy, self._reachy = self._reachy, None
         if reachy is not None:
             try:
-                reachy.disconnect()
+                reachy.__exit__(None, None, None)
             except Exception as exc:
                 self.get_logger().debug(f"[ReachyBridge] disconnect: {exc}")
 
     def _keepalive(self):
         if self.connected or self._reconnect_lock.locked():
             return
-        self.get_logger().warning("[ReachyBridge] connection lost — reconnecting.")
+        self.get_logger().warning("[ReachyBridge] daemon unreachable — reconnecting.")
         threading.Thread(target=self._reconnect, daemon=True).start()
 
     def _reconnect(self):
         with self._reconnect_lock:
-            if self.connected:
+            if self._reachy is not None and self.connected:
                 return
             self.disconnect()
             for attempt in range(5):
                 try:
                     self._connect_impl()
-                    if self.connected:
+                    if self._reachy is not None:
                         return
                 except Exception as exc:
                     self.get_logger().debug(
@@ -181,7 +194,7 @@ class ReachyBridge(RobotBridge):
 
     def do_volume(self, msg: ExecuteCommand.Goal):
         """
-            Reachy 2 n'expose pas de contrôle du volume via le SDK : la valeur
+            Le SDK Reachy Mini n'expose pas de contrôle du volume : la valeur
             est mémorisée et appliquée à la synthèse locale du speak.
             (msg.value = 0.0–1.0)
         """
@@ -194,8 +207,9 @@ class ReachyBridge(RobotBridge):
 
     def do_speak(self, msg: ExecuteCommand.Goal):
         """
-            Synthèse locale (pyttsx3 ou espeak), upload du WAV puis lecture sur
-            le robot. Bloque jusqu'à la fin de la lecture.
+            Synthèse locale (pyttsx3 ou espeak), puis lecture des échantillons
+            float32 16 kHz sur le haut-parleur du robot. Bloque jusqu'à la fin
+            de la lecture.
         """
         cancel = self._cancel()
         if not msg.text or cancel.is_set():
@@ -214,17 +228,9 @@ class ReachyBridge(RobotBridge):
                 "pyttsx3 ni espeak)")
             return
         try:
-            if not self.connected:
-                self.get_logger().warning(
-                    "[ReachyBridge][DRY-RUN] speak (Reachy not connected)")
-                return
-            name = wav_path.split("/")[-1]
-            audio = self._reachy.audio
-            audio.upload_audio_file(wav_path)
-            audio.play_audio_file(name)
-            self._wait_playback(cancel, duration)
+            self._play_samples(cancel, wav_path, duration)
         finally:
-            self._cleanup_audio(wav_path)
+            self._safe_remove(wav_path)
 
     def _synthesize(self, text, lang, pitch, rate, vol):
         """
@@ -258,24 +264,42 @@ class ReachyBridge(RobotBridge):
             self.get_logger().error(f"[ReachyBridge] TTS synthesis failed: {exc}")
             return None, 0.0
 
-    def _wait_playback(self, cancel, duration):
-        elapsed = 0.0
-        while elapsed < duration and not cancel.wait(0.1):
-            elapsed += 0.1
-
-    def _cleanup_audio(self, wav_path):
-        audio = getattr(self._reachy, "audio", None) if self._reachy else None
-        if audio is None:
+    def _play_samples(self, cancel, wav_path, duration):
+        """
+            Lecture sur le robot : WAV → float32 16 kHz → push_audio_sample.
+            push_audio_sample est non bloquant, la durée est attendue ici.
+        """
+        if not _HAS_NUMPY or self._reachy is None:
+            self.get_logger().warning(
+                "[ReachyBridge][DRY-RUN] speak (Reachy Mini not connected)")
             return
-        name = wav_path.split("/")[-1]
+        media = getattr(self._reachy, "media", None)
+        if media is None or getattr(media, "audio", None) is None:
+            self.get_logger().warning(
+                "[ReachyBridge][DRY-RUN] speak (audio backend unavailable)")
+            return
         try:
-            audio.stop_playing()
-        except Exception:
+            samples = _wav_to_float32(wav_path)
+            gain = max(0.0, min(1.5, self._volume / 100.0))
+            if gain != 1.0:
+                samples = samples * gain
+            media.start_playing()
+            media.push_audio_sample(samples)
+            self.get_logger().info(
+                f"[ReachyBridge] playing {len(samples)} samples "
+                f"({duration:.2f}s) on Reachy Mini")
+            elapsed = 0.0
+            while elapsed < duration and not cancel.wait(0.1):
+                elapsed += 0.1
+        finally:
+            self._safe("stop_playing", lambda: media.stop_playing())
+
+    def _safe_remove(self, wav_path):
+        try:
+            import os
+            os.remove(wav_path)
+        except OSError:
             pass
-        try:
-            audio.remove_audio_file(name)
-        except Exception as exc:
-            self.get_logger().debug(f"[ReachyBridge] cleanup {name}: {exc}")
 
     # ------------------------------------------------------------------
     # move
@@ -283,85 +307,74 @@ class ReachyBridge(RobotBridge):
 
     def do_move(self, msg: ExecuteCommand.Goal):
         """
-            Dispatch : posture standard → base mobile → articulations.
-            motion_name accepte 'stand', 'elbow_90', les noms de marche
-            (forward, backward, left, right, turn_left, turn_right), ou une
-            liste d'articulations 'joint=value, joint=value'.
+            Dispatch : posture → rotation du corps → tête/antennes.
+            motion_name accepte 'wake_up', 'sleep', 'turn_left', 'turn_right',
+            ou une liste de consignes 'head_yaw=20, head_pitch=10,
+            antennas=45,45' (degrés).
         """
         cancel = self._cancel()
-        name = (msg.motion_name or "").strip().lower().replace(" ", "")
+        name = (msg.motion_name or "").strip()
         if not name:
             self.get_logger().warning("[ReachyBridge] move: motion_name vide")
             return
-        if not self.connected:
+        if self._reachy is None:
             self.get_logger().warning(
-                f"[ReachyBridge][DRY-RUN] move '{msg.motion_name}' (Reachy not connected)")
+                f"[ReachyBridge][DRY-RUN] move '{name}' (Reachy Mini not connected)")
             return
 
-        posture = _POSTURES.get(name)
-        if posture is not None:
-            self._reachy.goto_posture(posture, duration=max(0.5, msg.duration_ms / 1000.0)
-                                      if msg.duration_ms > 0 else 2.0)
+        key = name.lower().replace(" ", "")
+        duration = max(0.5, msg.duration_ms / 1000.0) if msg.duration_ms > 0 else 2.0
+        if key in ("stand", "wake_up"):
+            self._reachy.wake_up()
+            return
+        if key == "sleep":
+            self._reachy.goto_sleep()
+            return
+        if key in _TURN_CMDS:
+            yaw_deg = _TURN_CMDS[key] * (msg.speed or 0.3) * duration
+            self._do_goto(body_yaw=yaw_deg, duration=duration)
             return
 
-        if name in _WALK_CMDS:
-            self._do_walk(name, msg.speed or 0.3,
-                          max(0.5, msg.duration_ms / 1000.0)
-                          if msg.duration_ms > 0 else 1.0, cancel)
-            return
-
-        joints = _parse_joint_targets(msg.motion_name)
-        if joints:
-            self._do_joints(joints)
+        targets = _parse_targets(name)
+        if targets:
+            self._do_goto(duration=duration, **targets)
             return
 
         raise ValueError(
-            f"unknown motion_name '{msg.motion_name}'. Use a posture "
-            f"({_POSTURES.keys()}), a walk command {_WALK_CMDS.keys()} or "
-            "'joint=value, joint=value'.")
+            f"unknown motion_name '{msg.motion_name}'. Use wake_up, sleep, "
+            f"turn_left, turn_right or 'head_yaw=20, head_pitch=10, "
+            "antennas=45,45'.")
 
-    def _do_walk(self, name, speed, duration_s, cancel):
+    def _do_goto(self, duration=2.0, head_yaw=None, head_pitch=None,
+                 head_roll=None, antennas=None, body_yaw=None):
         """
-            Déplacement de la base mobile, en coordonnées relatives au robot.
+            goto_target avec des consignes en degrés converties pour le SDK.
+            Bloquant (attente de la fin de l'interpolation côté daemon).
         """
-        base = getattr(self._reachy, "mobile_base", None)
-        if base is None:
-            self.get_logger().warning(
-                "[ReachyBridge] mobile base not available — walk skipped.")
-            return
-        distance = speed * duration_s
-        targets = {
-            "forward": (distance, 0.0, 0.0),
-            "backward": (-distance, 0.0, 0.0),
-            "left": (0.0, distance, 0.0),
-            "right": (0.0, -distance, 0.0),
-            "turn_left": (0.0, 0.0, math.degrees(speed * duration_s)),
-            "turn_right": (0.0, 0.0, -math.degrees(speed * duration_s)),
-        }
-        x, y, theta = targets[name]
+        cancel = self._cancel()
+        head = None
+        if any(v is not None for v in (head_yaw, head_pitch, head_roll)):
+            from reachy_mini.utils import create_head_pose
+            head = create_head_pose(
+                yaw=head_yaw or 0.0, pitch=head_pitch or 0.0,
+                roll=head_roll or 0.0, degrees=True, mm=True)
+        antennas_rad = None
+        if antennas is not None:
+            right, left = antennas
+            antennas_rad = [math.radians(right), math.radians(left)]
+        yaw_rad = math.radians(body_yaw) if body_yaw is not None else None
         self.get_logger().info(
-            f"[ReachyBridge] walk '{name}' → x={x:.2f} y={y:.2f} θ={theta:.1f}°")
+            f"[ReachyBridge] goto head=({head_yaw}, {head_pitch}, {head_roll}) "
+            f"antennas={antennas} body_yaw={body_yaw} in {duration:.1f}s")
         try:
-            base.goto(x=x, y=y, theta=theta, timeout_sec=duration_s + 5.0)
+            self._reachy.goto_target(
+                head=head, antennas=antennas_rad, body_yaw=yaw_rad,
+                duration=duration)
         except Exception as exc:
             if cancel.is_set():
                 return
-            self._on_sdk_error("walk", exc)
+            self._on_sdk_error("move", exc)
             raise
-
-    def _do_joints(self, joints):
-        """
-            Applique des consignes d'articulation 'part.joint=value' en degrés.
-        """
-        known = self._reachy.joints
-        for full_name, value in joints.items():
-            joint = known.get(full_name) if hasattr(known, "get") else getattr(
-                known, full_name, None)
-            if joint is None:
-                raise ValueError(f"unknown joint '{full_name}'")
-            joint.goal_position = value
-        self._reachy.send_goal_positions()
-        self.get_logger().info(f"[ReachyBridge] joints → {joints}")
 
     # ------------------------------------------------------------------
     # display
@@ -369,8 +382,8 @@ class ReachyBridge(RobotBridge):
 
     def do_display(self, msg: ExecuteCommand.Goal):
         """
-            Reachy n'a pas de LEDs d'émotion : les antennes servent de support
-            d'expression (balancement selon l'émotion demandée).
+            Reachy Mini n'a pas de LEDs : les antennes (et la tête) servent de
+            support d'expression selon l'émotion demandée.
         """
         cancel = self._cancel()
         duration = max(0.5, msg.duration_ms / 1000.0) if msg.duration_ms > 0 else 3.0
@@ -378,42 +391,28 @@ class ReachyBridge(RobotBridge):
         if msg.led_name:
             self.get_logger().warning(
                 f"[ReachyBridge][DRY-RUN] led '{msg.led_name}' not supported "
-                "— Reachy 2 has no LEDs.")
+                "— Reachy Mini has no LEDs.")
             return
-        if not self.connected:
+        if self._reachy is None:
             self.get_logger().warning(
-                f"[ReachyBridge][DRY-RUN] display '{emotion}' (Reachy not connected)")
+                f"[ReachyBridge][DRY-RUN] display '{emotion}' (Reachy Mini not connected)")
             return
-        head = getattr(self._reachy, "head", None)
-        antennas = []
-        for attr in ("l_antenna", "r_antenna"):
-            antenna = getattr(head, attr, None) if head is not None else None
-            if antenna is not None:
-                antennas.append(antenna)
-        if not antennas:
-            self.get_logger().warning(
-                "[ReachyBridge][DRY-RUN] display '{emotion}' (no antenna available)")
-            return
-        self.get_logger().info(f"[ReachyBridge] display '{emotion}' (antennes)")
         amplitude, cycles = _ANTENNA_EMOTIONS.get(
             emotion, _ANTENNA_EMOTIONS["neutral"])
-        rest = [a.present_position for a in antennas]
+        self.get_logger().info(f"[ReachyBridge] display '{emotion}' (antennes)")
         try:
-            for cycle in range(cycles):
+            for _ in range(cycles):
                 if cancel.is_set():
                     return
                 for sign in (1.0, -1.0):
                     if cancel.is_set():
                         return
-                    for i, antenna in enumerate(antennas):
-                        offset = sign * amplitude * (1 if i % 2 == 0 else -1)
-                        antenna.goal_position = rest[i] + offset
-                    self._reachy.send_goal_positions()
-                    if cancel.wait(duration / (cycles * 2)):
-                        return
-            for i, antenna in enumerate(antennas):
-                antenna.goal_position = rest[i]
-            self._reachy.send_goal_positions()
+                    self._reachy.goto_target(
+                        antennas=[math.radians(sign * amplitude),
+                                  math.radians(sign * amplitude)],
+                        duration=duration / (cycles * 2))
+            self._reachy.goto_target(
+                antennas=[0.0, 0.0], duration=min(0.5, duration / 2))
         except Exception as exc:
             if cancel.is_set():
                 return
@@ -426,33 +425,27 @@ class ReachyBridge(RobotBridge):
 
     def do_stiffness(self, msg: ExecuteCommand.Goal, stiff: bool):
         """
-            stiffen → turn_on (moteurs stiff), relax → turn_off_smoothly.
-            motion_name sélectionne la partie ('body', 'head', 'larm', 'rarm').
+            stiffen → enable_motors (torque on), relax → disable_motors.
+            motion_name sélectionne la partie ('body', 'antennas', 'head').
         """
         part_key = (msg.motion_name or "body").strip().lower()
         label = "stiffen" if stiff else "relax"
-        if not self.connected:
+        if self._reachy is None:
             self.get_logger().warning(
-                f"[ReachyBridge][DRY-RUN] {label} '{part_key}' (Reachy not connected)")
+                f"[ReachyBridge][DRY-RUN] {label} '{part_key}' (Reachy Mini not connected)")
             return
+        ids = _MOTOR_IDS.get(part_key)
+        if ids is None and part_key not in ("body", "all", "reachy"):
+            raise ValueError(
+                f"unknown part '{part_key}'. Valid: body, "
+                f"{', '.join(_MOTOR_IDS.keys())}")
         try:
-            if part_key in ("body", "all", "reachy"):
-                if stiff:
-                    self._reachy.turn_on()
-                else:
-                    self._reachy.turn_off_smoothly()
+            if stiff:
+                self._reachy.enable_motors(ids)
             else:
-                part = _PARTS.get(part_key)
-                part_obj = getattr(self._reachy, part, None) if part else None
-                if part_obj is None:
-                    raise ValueError(
-                        f"unknown part '{part_key}'. Valid: body, "
-                        f"{', '.join(_PARTS.keys())}")
-                if stiff:
-                    part_obj.turn_on()
-                else:
-                    part_obj.turn_off()
-            self.get_logger().info(f"[ReachyBridge] {label} → {part_key}")
+                self._reachy.disable_motors(ids)
+            self.get_logger().info(
+                f"[ReachyBridge] {label} → {part_key or 'body'}")
         except Exception as exc:
             self._on_sdk_error("stiffness", exc)
             raise
@@ -468,13 +461,13 @@ class ReachyBridge(RobotBridge):
         """
         self.get_logger().debug(f"[ReachyBridge] interrupt '{channel}'")
         if channel == "speech":
-            self._safe("stop_playing", lambda: self._reachy.audio.stop_playing())
+            media = getattr(self._reachy, "media", None) if self._reachy else None
+            if media is not None:
+                self._safe("stop_playing", lambda: media.stop_playing())
         elif channel == "motion":
-            base = getattr(self._reachy, "mobile_base", None)
-            if base is not None and hasattr(base, "cancel_goto"):
-                self._safe("cancel_goto", base.cancel_goto)
-            if hasattr(self._reachy, "cancel_all_goto"):
-                self._safe("cancel_all_goto", self._reachy.cancel_all_goto)
+            if self._reachy is not None:
+                self._safe("antennas rest", lambda: self._reachy.set_target(
+                    antennas=[0.0, 0.0]))
 
     def _cancel(self):
         """
@@ -497,21 +490,24 @@ class ReachyBridge(RobotBridge):
             threading.Thread(target=self._reconnect, daemon=True).start()
 
 
-_POSTURES = {"stand": "default", "default": "default", "elbow_90": "elbow_90"}
+_TURN_CMDS = {"turn_left": 1.0, "turn_right": -1.0}
 
-_PARTS = {"head": "head", "larm": "l_arm", "rarm": "r_arm",
-          "left_arm": "l_arm", "right_arm": "r_arm", "arm": "r_arm",
-          "arms": "r_arm"}
+_MOTOR_IDS = {
+    "antennas": ["right_antenna", "left_antenna"],
+    "antenna": ["right_antenna", "left_antenna"],
+    "head": ["stewart_1", "stewart_2", "stewart_3",
+             "stewart_4", "stewart_5", "stewart_6"],
+}
 
 _ANTENNA_EMOTIONS = {
-    "neutral": (5.0, 1),
-    "happy": (25.0, 2),
-    "joy": (25.0, 2),
-    "surprised": (35.0, 2),
-    "sad": (10.0, 1),
-    "angry": (30.0, 3),
-    "excited": (35.0, 3),
-    "curious": (15.0, 2),
+    "neutral": (10.0, 1),
+    "happy": (45.0, 2),
+    "joy": (45.0, 2),
+    "surprised": (60.0, 2),
+    "sad": (15.0, 1),
+    "angry": (50.0, 3),
+    "excited": (60.0, 3),
+    "curious": (25.0, 2),
 }
 
 
@@ -559,26 +555,58 @@ def _wav_duration(wav_path):
         return 5.0
 
 
-def _parse_joint_targets(spec):
+def _wav_to_float32(wav_path):
     """
-        'r_arm.elbow.pitch=90, l_arm.gripper=40' → dict {nom: valeur}.
+        WAV PCM 16 bits → numpy float32 (samples, 1|2) rééchantillonné à
+        16 kHz, format attendu par media.push_audio_sample().
     """
-    joints = {}
+    import numpy as np
+    with wave.open(wav_path, "rb") as wav:
+        rate = wav.getframerate() or _TARGET_SAMPLE_RATE
+        channels = max(1, wav.getnchannels())
+        frames = wav.readframes(wav.getnframes())
+    raw = np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
+    raw = raw.reshape(-1, channels)
+    if rate != _TARGET_SAMPLE_RATE and len(raw) > 1:
+        n_target = int(len(raw) * _TARGET_SAMPLE_RATE / rate)
+        x = np.linspace(0.0, len(raw) - 1, num=len(raw))
+        x_target = np.linspace(0.0, len(raw) - 1, num=n_target)
+        raw = np.stack(
+            [np.interp(x_target, x, raw[:, c]) for c in range(channels)],
+            axis=1).astype(np.float32)
+    if raw.shape[1] == 1:
+        raw = raw[:, 0]
+    return raw
+
+
+def _parse_targets(spec):
+    """
+        'head_yaw=20, head_pitch=10, antennas=45,45' → kwargs pour _do_goto.
+    """
+    targets = {}
     for chunk in spec.split(","):
         chunk = chunk.strip()
         if "=" not in chunk:
             continue
         name, _, value = chunk.partition("=")
+        name = name.strip().lower()
+        values = [v.strip() for v in value.split() if v.strip()]
         try:
-            joints[name.strip()] = float(value)
+            nums = [float(v) for v in values]
         except ValueError:
             continue
-    return joints
+        if not nums:
+            continue
+        if name in ("head_yaw", "head_pitch", "head_roll", "body_yaw"):
+            targets[name] = nums[0]
+        elif name in ("antennas", "antenna") and len(nums) >= 2:
+            targets["antennas"] = (nums[0], nums[1])
+    return targets
 
 
 def main(args=None):
     rclpy.init(args=args)
-    node = ReachyBridge(0, "192.168.1.200")
+    node = ReachyBridge(0, "reachy-mini.local")
     threading.Thread(target=node.connect, daemon=True).start()
     # MultiThreaded obligatoire : les execute_callback sont bloquants
     executor = MultiThreadedExecutor(num_threads=8)

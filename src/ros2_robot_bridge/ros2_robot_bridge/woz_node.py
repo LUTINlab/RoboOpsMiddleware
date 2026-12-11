@@ -866,7 +866,7 @@ def _register_routes(app: 'Flask', node: WozNode):
                 if robot_type == 'qtrobot':
                     port = 9090
                 elif robot_type == 'reachy':
-                    port = 50051
+                    port = 8000
                 else:
                     port = 9559
                 try:
