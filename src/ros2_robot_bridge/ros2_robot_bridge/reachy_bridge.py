@@ -61,8 +61,16 @@ except ImportError:
 _ESPEAK_VOICES = {
     "fr-FR": "fr-fr",
     "fr": "fr-fr",
+    "fr-BE": "fr-be",
     "en-US": "en-us",
+    "en-GB": "en-gb",
     "en": "en-us",
+    "de-DE": "de",
+    "de": "de",
+    "es-ES": "es",
+    "es": "es",
+    "it-IT": "it",
+    "it": "it",
 }
 
 _TARGET_SAMPLE_RATE = 16000
@@ -253,6 +261,15 @@ class ReachyBridge(RobotBridge):
                 engine = pyttsx3.init()
                 engine.setProperty("rate", speed)
                 engine.setProperty("volume", max(0.0, min(1.0, vol / 100.0)))
+                voice_id = _pick_voice(engine, lang)
+                if voice_id is not None:
+                    engine.setProperty("voice", voice_id)
+                    self.get_logger().info(
+                        f"[ReachyBridge] speak via pyttsx3 (voice={voice_id})")
+                else:
+                    self.get_logger().warning(
+                        f"[ReachyBridge] aucune voix pyttsx3 pour '{lang}' — "
+                        "voix par défaut utilisée (accent probablement faux)")
                 engine.save_to_file(text, wav_path)
                 engine.runAndWait()
                 engine.stop()
@@ -643,6 +660,32 @@ def _espeak_binary():
             return binary
         except Exception:
             continue
+    return None
+
+
+def _pick_voice(engine, lang):
+    """
+        Voix pyttsx3 correspondant à la langue demandée ('fr-FR' → voix
+        française), sinon None (voix par défaut, souvent anglaise).
+    """
+    lang_code = (lang or "").lower().split("-")[0]
+    if not lang_code:
+        return None
+    try:
+        voices = engine.getProperty("voices")
+    except Exception:
+        return None
+    for voice in voices or []:
+        languages = getattr(voice, "languages", None) or []
+        parts = [str(getattr(voice, "id", "")).lower(),
+                 str(getattr(voice, "name", "")).lower()]
+        for item in languages:
+            if isinstance(item, (bytes, bytearray)):
+                parts.append(item.decode("utf-8", "ignore").lower())
+            else:
+                parts.append(str(item).lower())
+        if any(lang_code in part for part in parts):
+            return getattr(voice, "id", None)
     return None
 
 
