@@ -59,11 +59,13 @@ except ImportError:
 
 
 _ESPEAK_VOICES = {
-    "fr-FR": "fr-fr",
+    "fr-fr": "fr-fr",
     "fr": "fr-fr",
-    "fr-BE": "fr-be",
-    "en-US": "en-us",
-    "en-GB": "en-gb",
+    "fr-be": "fr-be",
+    "fr-ca": "fr-ca",
+    "fr-ch": "fr-ch",
+    "en-us": "en-us",
+    "en-gb": "en-gb",
     "en": "en-us",
     "de-DE": "de",
     "de": "de",
@@ -255,15 +257,20 @@ class ReachyBridge(RobotBridge):
     def _synthesize(self, text, lang, pitch, rate, vol):
         """
             Génère un WAV local, retourne (chemin, durée estimée en secondes).
-            pyttsx3 est tenté en premier, avec repli sur le binaire espeak(-ng)
-            — pip install pyttsx3 ne suffit pas sans la bibliothèque système
-            espeak. Retourne (None, 0.0) si aucun moteur n'est disponible.
+            Pour une langue non anglaise, le binaire espeak(-ng) est utilisé en
+            priorité : sa voix est imposée par l'option -v, donc l'accent est
+            garanti correct (pyttsx3 sur Linux repose déjà sur espeak mais son
+            choix de voix est peu fiable — d'où les accents anglais à tort).
+            pyttsx3 est utilisé sinon, avec repli sur le binaire espeak.
+            Retourne (None, 0.0) si aucun moteur n'est disponible.
         """
         wav_path = tempfile.gettempdir(
         ) + f"/woz_tts_{int(time.time() * 1000)}.wav"
         speed = _espeak_speed(rate)
         vol_int = max(0, min(200, int(vol * 2)))
-        if _HAS_PYTTSX3:
+        non_english = not lang.startswith("en")
+        binary = _espeak_binary()
+        if _HAS_PYTTSX3 and (not non_english or binary is None):
             try:
                 engine = pyttsx3.init()
                 engine.setProperty("rate", speed)
@@ -274,9 +281,12 @@ class ReachyBridge(RobotBridge):
                     self.get_logger().info(
                         f"[ReachyBridge] speak via pyttsx3 (voice={voice_id})")
                 else:
+                    names = [str(getattr(v, "id", v)) for v in
+                             (engine.getProperty("voices") or [])]
                     self.get_logger().warning(
                         f"[ReachyBridge] aucune voix pyttsx3 pour '{lang}' — "
-                        "voix par défaut utilisée (accent probablement faux)")
+                        "voix par défaut utilisée (accent probablement faux) ; "
+                        f"voix disponibles : {names}")
                 engine.save_to_file(text, wav_path)
                 engine.runAndWait()
                 engine.stop()
@@ -285,7 +295,6 @@ class ReachyBridge(RobotBridge):
             except Exception as exc:
                 self.get_logger().debug(
                     f"[ReachyBridge] pyttsx3 failed ({exc}) — fallback espeak")
-        binary = _espeak_binary()
         if binary is None:
             self.get_logger().warning(
                 "[ReachyBridge] aucun moteur TTS : pip install pyttsx3 ne "
