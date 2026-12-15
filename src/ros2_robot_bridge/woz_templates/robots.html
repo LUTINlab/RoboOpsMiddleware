@@ -142,6 +142,7 @@
                         <option value="nao">NAO</option>
                         <option value="pepper">Pepper</option>
                         <option value="qtrobot">QTrobot</option>
+                        <option value="reachy">Reachy</option>
                     </select>
 
                     <label for="robot_version">Version :</label>
@@ -168,12 +169,14 @@
 var VERSIONS = {
     'nao':     ['v5', 'v6'],
     'pepper':  ['v1', 'v1.8', 'v2'],
-    'qtrobot': ['qt1', 'qt2']
+    'qtrobot': ['qt1', 'qt2'],
+    'reachy':  ['mini_lite', 'mini_wireless']
 };
 var VERSION_LABELS = {
     'nao':     {'v5': 'NAOqi 2.1', 'v6': 'NAOqi 2.8'},
     'pepper':  {'v1': 'NAOqi 2.4', 'v1.8': 'NAOqi 2.5', 'v2': 'NAOqi 2.9'},
-    'qtrobot': {'qt1': 'ROS1', 'qt2': 'ROS2'}
+    'qtrobot': {'qt1': 'ROS1', 'qt2': 'ROS2'},
+    'reachy':  {'mini_lite': 'Mini Lite (USB)', 'mini_wireless': 'Mini Wireless'}
 };
 
 function updateVersions(preselect) {
