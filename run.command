@@ -14,9 +14,9 @@ fi
 
 unamestr=$(uname)
 if [ $unamestr = "Darwin" ]; then
-	colcon build --event-handler desktop_notification- --packages-select ros2_robot_bridge
+	colcon build --event-handler desktop_notification- --packages-skip nao_meshes pepper_meshes
 else
-	colcon build --packages-select ros2_robot_bridge
+	colcon build --packages-skip nao_meshes pepper_meshes
 fi
 
 ros2 launch ros2_robot_bridge robot_bridge.launch.py woz:=$WOZ 

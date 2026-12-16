@@ -19,7 +19,7 @@ nao_sensor  →  sensor/*, sonar/*, battery, audio/*   (NAO / Pepper — ALMemor
 qt_sensor   →  joint_states, motor_states             (QTrobot — ROS1 → ROS2 via roslibpy)
 ```
 
-The user always publishes to `/ns/execute_command`. The dispatcher validates the command against the active robot config and forwards it. Each bridge translates the universal message into robot-specific calls. Sensor nodes run independently and publish live robot data regardless of which commands are being sent.
+Each client, the WOZ interface or plain ```ros2 action send_goal```, sends ```ExecuteCommand``` goals to the action server ```/<robot_namespace>/execute_command```. The bridge arbitrates goals per channel (```speech```, ```motion```, ```display```) with three execution modes (PARALLEL/PREEMPT/EXCLUSIVE), then translates each accepted goal into robot-specific calls (Naoqi for NAO/Pepper, ros1 for QTRobot). Sensor nodes run independently and publish live robot data regardless of which commands are being sent.
 
 ---
 
@@ -66,7 +66,11 @@ source install/setup.bash
 
 **Universel :**
 ```bash
-./launcher start
+run.command
+```
+> ou
+```bash
+ros2 launch ros2_robot_bridge robot_bridge.launch.py woz:=true
 ```
 
 **NAO :**
@@ -103,10 +107,11 @@ Sur la page `/robots` : entrez le type et l'IP du robot, puis cliquez sur **Conn
 
 ### 7. Utiliser l'interface
 
-- Naviguez entre les onglets (**Scénarios**, **Réactions**, **Maison**, **Macros**, **Vocal**).
+- Naviguez entre les onglets (**Scénarios**, **Théâtre**, **Réactions**, **Maison**, **Macros**, **Vocal**).
 - Le bouton **⛔ STOP** (toujours visible) arrête tout mouvement et toute parole en cours.
 - Les widgets **Volume** et **Vitesse** (bord gauche) sont persistés dans le navigateur.
 - Niveau de complexité (Simple/Standard/Avancé) : le badge dans le fil d'Ariane déverrouille des fonctions supplémentaires.
+- Controler la position du robot et de sa tête à l'aide des joysticks (gauche pour la tête, droite pour le corps/les jambes).
 
 ---
 
@@ -140,6 +145,7 @@ pip install -r src/ros2_robot_bridge/requirements.txt
 | `flask>=3.0` | WOZ web server |
 | `roslibpy>=1.3` | QTrobot rosbridge client |
 | `pyopenssl>=23.0` | HTTPS for WOZ (mic access on LAN) |
+| `av < 19` | Needed for faster-whisper compatibility |
 | `faster-whisper>=1.0` | Server-side speech-to-text for the Vocal tab |
 
 The WOZ interface runs over **HTTPS** (self-signed certificate via pyopenssl). Browsers will show a security warning the first time — accept it once. HTTPS is required for microphone access from any device other than localhost.
@@ -170,6 +176,11 @@ source install/setup.bash
 ---
 
 ## Launch
+
+### Universal (connection through WOZ)
+```bash
+ros2 launch ros2_robot_bridge robot_bridge.launch.py woz:=true
+```
 
 ### NAO
 ```bash
@@ -211,6 +222,7 @@ ros2 launch ros2_robot_bridge robot_bridge.launch.py \
 | `qt_port` | `9090` | QTrobot rosbridge port |
 | `queue_commands` | `false` | Buffer commands for sequential execution |
 | `cmd_timeout_s` | `10.0` | Seconds before a queued command expires |
+| `sensors` | `false` | Toggle sensor on/off |
 | `sensor_poll_hz` | `20.0` | Sensor polling frequency in Hz (NAO/Pepper only) |
 | `sound_sensitivity` | `0.5` | ALSoundDetection sensitivity: `0.0` (deaf) to `1.0` (very sensitive) |
 | `woz` | `false` | Enable the Wizard-of-Oz web interface |
@@ -253,14 +265,14 @@ On submit the WOZ:
 
 Robots can be disconnected individually from the `/robots` page. Previously-connected robots are listed at the top with an **"Ouvrir"** button to re-enter their session. The live robot list is also available as JSON at `/robots/status`.
 
-### Internal architecture — WOZ bypasses the ROS pipeline
+### Internal architecture 
+`woz_node.py`  publishes 'ExecuteCommand' action goal. Each robot connection initializes a bridge of the corresponding type (NaoBridge for NAO, QTBridge for QT). A `RobotSession` object keeps track of it :
+    • the **bridge node** : an `ActionServer` on `/<robot_namespace>/execute_command` that owns the robot connection, and translates accepted goals into SDK/ros1 calls.
+    • an `ActionClient` (one per session) that sends ExecuteCommand goals to that action server from the WOZ routes
+    • the WOZ state machine and block programs, which build goals and wait on (or cancel) them through the session.
 
-`woz_node.py` does **not** publish `RobotCmd` messages or use `command_dispatcher`. It maintains its own direct robot connections via `_RobotSlot` objects:
+All command paths, WOZ UI, ros2 action send_goal, block programs, therefore go through the same action server and benefit from the same arbitration (PARALLEL / PREEMPT / EXCLUSIVE) and the /<robot_namespace>/emergency_stop service.
 
-- **NAO / Pepper:** opens a `qi.Session` (port 9559) and calls `ALTextToSpeech`, `ALMotion`, `ALBehaviorManager`, `ALLeds`, `ALAudioDevice` directly.
-- **QTrobot:** opens a `roslibpy.Ros` WebSocket (port 9090) and publishes to `/qt_robot/speech/say`, `/qt_robot/gesture/play`, `/qt_robot/emotion/show`, and joint topics directly.
-
-This means WOZ robot control is completely independent from the `nao_bridge` / `qt_bridge` ROS nodes. The two paths share gesture vocabulary but run in parallel.
 
 ### Login
 
@@ -321,8 +333,16 @@ The Vocal tab lets the operator speak into the browser microphone and have the r
 **Modes:**
 - **Répéter** — the robot repeats the transcribed speech verbatim. Whisper runs with natural speech settings (unbiased, temperature 0.2).
 - **Commander** — Whisper runs with deterministic settings (temperature 0, vocabulary-biased prompt) and the transcribed text is matched against 57+ French voice commands. On a match the corresponding motion, emotion, walk, or motor action is dispatched; on no match the text is spoken.
+- **Parler** - the robots read the prompted text. You can either insert acapela speech tags, or create custom voices and drag and drop them in the prompted text.
 
-**Speed slider** (0.1 – 1.0, persisted in localStorage): scales the speed of motion commands sent from the Vocal tab, mirroring the volume slider behaviour on RobotAct.
+**TTS sliders** — three sliders tune the voice used to speak the transcribed text. They are sent with each speak request and translated by the server into Acapela-style tags prepended to the text, which the bridge's TTS preprocessing interprets:
+
+| Slider | Range (step 5) | Default | Effect | Tag |
+|--------|----------------|---------|--------|-----|
+| **Hauteur** | 50 – 200 % | 100 | Voice pitch | `\vct=N\` (only when ≠ 100) |
+| **Débit** | 50 – 200 % | 100 | Speech rate | `\rspd=N\` (only when ≠ 100) |
+| **Volume** | 0 – 100 | 80 | Speech volume | `\vol=N\` (only when ≠ 80) |
+
 
 **Setup:** The Vocal tab requires the browser to be on the same HTTPS origin as the WOZ server. Open `https://<bridge-ip>:5555` (note the `https://`), accept the self-signed certificate warning once, then the mic permission prompt will appear normally on any device.
 
@@ -410,34 +430,39 @@ Currently mapped QT gesture paths (all WOZ-relevant entries):
 
 ## Universal Command Interface
 
-All commands share the same message type regardless of robot:
+All commands share the same action type regardless of robot. Replace `<ns>` with the robot namespace (`{robot_type}_{last_ip_octet}`, e.g. `nao_46` for IP `192.168.x.46`):
 
 ```bash
-ros2 topic pub --once /robot_cmd ros2_robot_bridge/msg/RobotCmd "{...}"
+ros2 action send_goal /<ns>/execute_command ros2_robot_bridge/action/ExecuteCommand "{...}"
 ```
 
-### Message fields
+`execution_mode` selects how the bridge arbitrates the goal against other goals on the same channel (`speech`, `motion`, `display`): `0` = `PARALLEL` (default — runs alongside other goals), `1` = `PREEMPT` (cancels the current goal of the channel, then runs), `2` = `EXCLUSIVE` (holds the channel until the goal finishes or is cancelled — used by block programs).
+
+### Goal fields
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `action` | string | `speak`, `move`, `display`, `relax`, `stiffen`, or `volume` |
 | `text` | string | Text to say |
 | `language` | string | Language code (e.g. `en-US`, `fr-FR`) |
-| `motion_name` | string | Motion, posture, gesture, walk command, or behavior name |
+| `voice` | string | Optional voice name / voice tag for the TTS |
+| `motion_name` | string | Motion, posture, gesture, walk command, behavior name, or `Joint:angle` list |
 | `speed` | float32 | Speed 0.0–1.0 (default 0.5) |
+| `value` | float32 | Generic value (target volume 0.0–1.0 for `volume`) |
 | `emotion` | string | Emotion name for LED display |
 | `led_name` | string | LED group name for direct color control |
 | `color` | string | LED color (`red`, `blue`, `#RRGGBB`, …) |
 | `image_path` | string | Image path (QTrobot only) |
 | `duration_ms` | int32 | Duration in milliseconds |
+| `execution_mode` | int8 | Arbitration mode: `0` PARALLEL, `1` PREEMPT, `2` EXCLUSIVE |
 
 ---
 
 ## speak
 
 ```bash
-ros2 topic pub --once /robot_cmd ros2_robot_bridge/msg/RobotCmd \
-    "{action: 'speak', text: 'Bonjour', language: 'fr-FR'}"
+ros2 action send_goal /nao_1/execute_command ros2_robot_bridge/action/ExecuteCommand \
+    "{action: 'speak', text: 'Bonjour', language: 'fr-FR', execution_mode: 0}"
 ```
 
 | Language code | Language |
@@ -479,8 +504,8 @@ rostopic pub --once /qt_robot/speech/say std_msgs/String \
 Walking uses `ALMotion.moveToward()` directly via qi — no naoqi_driver2 required. `ALAutonomousLife` is automatically disabled before walking. The robot must **not** be on its charging dock.
 
 ```bash
-ros2 topic pub --once /robot_cmd ros2_robot_bridge/msg/RobotCmd \
-    "{action: 'move', motion_name: 'walk_forward', speed: 0.8}"
+ros2 action send_goal /nao_1/execute_command ros2_robot_bridge/action/ExecuteCommand \
+    "{action: 'move', motion_name: 'walk_forward', speed: 0.8, execution_mode: 0}"
 ```
 
 | `motion_name` | Description |
@@ -500,8 +525,8 @@ The `speed` field scales all velocities linearly (e.g. `speed: 0.5` → 0.5 m/s 
 ### Postures (NAO / Pepper)
 
 ```bash
-ros2 topic pub --once /robot_cmd ros2_robot_bridge/msg/RobotCmd \
-    "{action: 'move', motion_name: 'stand', speed: 0.8}"
+ros2 action send_goal /nao_1/execute_command ros2_robot_bridge/action/ExecuteCommand \
+    "{action: 'move', motion_name: 'stand', speed: 0.8, execution_mode: 0}"
 ```
 
 | `motion_name` | NAOqi posture |
@@ -521,19 +546,19 @@ One-shot gestures run once and return to neutral. **Infinite-loop gestures** (ma
 
 > **NAO / Pepper:** `ALAutonomousLife` is disabled at connect and re-disabled before every walk command so the life manager cannot block motion. Motor stiffness is set to 1.0 at connect (`setStiffnesses`) without forcing a stand-up posture (`wakeUp` is not called, so the robot stays in whatever posture it is in when the WOZ connects).
 
+
 ```bash
-ros2 topic pub --once /robot_cmd ros2_robot_bridge/msg/RobotCmd \
-    "{action: 'move', motion_name: 'wave'}"
+ros2 action send_goal /nao_1/execute_command ros2_robot_bridge/action/ExecuteCommand \
+    "{action: 'move', motion_name: 'wave', execution_mode: 0}"
 
 # Start infinite loop
-ros2 topic pub --once /robot_cmd ros2_robot_bridge/msg/RobotCmd \
-    "{action: 'move', motion_name: 'pat_pat'}"
+ros2 action send_goal /nao_1/execute_command ros2_robot_bridge/action/ExecuteCommand \
+    "{action: 'move', motion_name: 'pat_pat', execution_mode: 0}"
 
 # Stop it (any other move command works)
-ros2 topic pub --once /robot_cmd ros2_robot_bridge/msg/RobotCmd \
-    "{action: 'move', motion_name: 'stand'}"
+ros2 action send_goal /nao_1/execute_command ros2_robot_bridge/action/ExecuteCommand \
+    "{action: 'move', motion_name: 'stand', execution_mode: 0}"
 ```
-
 | `motion_name` | Description | Loop |
 |---------------|-------------|------|
 | `look_left` | Turn head left and back | |
@@ -1072,11 +1097,11 @@ Each step is a `(joint_dict, hold_seconds)` tuple. Joint names use QTrobot conve
 Format: `Joint:angle` or `Joint:angle,Joint:angle,...` — angles in **radians**.
 
 ```bash
-ros2 topic pub --once /robot_cmd ros2_robot_bridge/msg/RobotCmd \
-    "{action: 'move', motion_name: 'HeadYaw:0.5', speed: 0.5}"
+ros2 action send_goal /nao_1/execute_command ros2_robot_bridge/action/ExecuteCommand \
+    "{action: 'move', motion_name: 'HeadYaw:0.5', speed: 0.5, execution_mode: 0}"
 
-ros2 topic pub --once /robot_cmd ros2_robot_bridge/msg/RobotCmd \
-    "{action: 'move', motion_name: 'LHand:1.0', speed: 0.5}"
+ros2 action send_goal /nao_1/execute_command ros2_robot_bridge/action/ExecuteCommand \
+    "{action: 'move', motion_name: 'LHand:1.0', speed: 0.5, execution_mode: 0}"
 ```
 
 Common joints and neutral values:
@@ -1099,8 +1124,8 @@ Common joints and neutral values:
 ## display
 
 ```bash
-ros2 topic pub --once /robot_cmd ros2_robot_bridge/msg/RobotCmd \
-    "{action: 'display', emotion: 'happy', duration_ms: 3000}"
+ros2 action send_goal /nao_1/execute_command ros2_robot_bridge/action/ExecuteCommand \
+    "{action: 'display', emotion: 'happy', duration_ms: 3000, execution_mode: 0}"
 ```
 
 **Emotion → LED color:**
@@ -1118,11 +1143,11 @@ ros2 topic pub --once /robot_cmd ros2_robot_bridge/msg/RobotCmd \
 **Direct LED color control:**
 
 ```bash
-ros2 topic pub --once /robot_cmd ros2_robot_bridge/msg/RobotCmd \
-    "{action: 'display', led_name: 'eyes', color: 'red', duration_ms: 2000}"
+ros2 action send_goal /nao_1/execute_command ros2_robot_bridge/action/ExecuteCommand \
+    "{action: 'display', led_name: 'eyes', color: 'red', duration_ms: 2000, execution_mode: 0}"
 
-ros2 topic pub --once /robot_cmd ros2_robot_bridge/msg/RobotCmd \
-    "{action: 'display', led_name: 'left_eye', color: '#FF8800', duration_ms: 1000}"
+ros2 action send_goal /nao_1/execute_command ros2_robot_bridge/action/ExecuteCommand \
+    "{action: 'display', led_name: 'left_eye', color: '#FF8800', duration_ms: 1000, execution_mode: 0}"
 ```
 
 **NAO LED groups:**
@@ -1159,8 +1184,8 @@ ros2 topic pub --once /robot_cmd ros2_robot_bridge/msg/RobotCmd \
 
 **Image display (QTrobot only):**
 ```bash
-ros2 topic pub --once /robot_cmd ros2_robot_bridge/msg/RobotCmd \
-    "{action: 'display', image_path: '/path/to/image.png', duration_ms: 3000}"
+ros2 action send_goal /nao_1/execute_command ros2_robot_bridge/action/ExecuteCommand \
+    "{action: 'display', image_path: '/path/to/image.png', duration_ms: 3000, execution_mode: 0}"
 ```
 
 ---
@@ -1170,11 +1195,11 @@ ros2 topic pub --once /robot_cmd ros2_robot_bridge/msg/RobotCmd \
 Set the robot's audio output volume.
 
 ```bash
-ros2 topic pub --once /robot_cmd ros2_robot_bridge/msg/RobotCmd \
-    "{action: 'volume', speed: 0.6}"
+ros2 action send_goal /nao_1/execute_command ros2_robot_bridge/action/ExecuteCommand \
+    "{action: 'volume', value: 0.6, execution_mode: 0}"
 ```
 
-`speed` is the target level in the `0.0`–`1.0` range (e.g. `0.5` = 50 %).
+`value` is the target level in the `0.0`–`1.0` range (e.g. `0.5` = 50 %).
 
 **NAO / Pepper:** calls `ALAudioDevice.setOutputVolume(0–100)` via qi.  
 **QTrobot:** not implemented — command is silently skipped and logged.
@@ -1191,16 +1216,16 @@ Set joint stiffness to 0 (limp) or 1 (rigid). Use `motion_name` to specify which
 
 ```bash
 # Relax the whole body
-ros2 topic pub --once /robot_cmd ros2_robot_bridge/msg/RobotCmd \
-    "{action: 'relax', motion_name: 'body'}"
+ros2 action send_goal /nao_1/execute_command ros2_robot_bridge/action/ExecuteCommand \
+    "{action: 'relax', motion_name: 'body', execution_mode: 0}"
 
 # Relax left arm but keep the hand stiff
-ros2 topic pub --once /robot_cmd ros2_robot_bridge/msg/RobotCmd \
-    "{action: 'relax', motion_name: 'larm_no_hand'}"
+ros2 action send_goal /nao_1/execute_command ros2_robot_bridge/action/ExecuteCommand \
+    "{action: 'relax', motion_name: 'larm_no_hand', execution_mode: 0}"
 
 # Stiffen back up
-ros2 topic pub --once /robot_cmd ros2_robot_bridge/msg/RobotCmd \
-    "{action: 'stiffen', motion_name: 'body'}"
+ros2 action send_goal /nao_1/execute_command ros2_robot_bridge/action/ExecuteCommand \
+    "{action: 'stiffen', motion_name: 'body', execution_mode: 0}"
 ```
 
 | `motion_name` | Joints affected |
@@ -1267,18 +1292,82 @@ ssh nao@<NAO_IP> "naoqi --version 2>/dev/null | head -3"
 
 ## Topics Reference
 
+| Topic / service | Type | Description |
+|-------|------|-------------|
+| `/<ns>/execute_command` | action `ExecuteCommand` | **Entry point** — send all commands here (one action server per bridge) |
+| `/<ns>/emergency_stop` | service `std_srvs/Trigger` | Emergency stop — cancels all goals on all channels and interrupts the robot |
+| `/<ns>/nao_reconnect` | `std_msgs/String` | Internal — publish `naoqi_host:<ip>` to reconnect nao_bridge at runtime without restarting |
+| `/<ns>/speech` | `std_msgs/String` | NAO/Pepper speech fallback (when qi not available) |
+| `/<ns>/joint_angles` | `JointAnglesWithSpeed` | NAO/Pepper joint fallback (when qi not available) |
+| `/<ns>/cmd_vel` | `geometry_msgs/Twist` | Walking fallback (when qi not available) |
+
+> **Note:** each bridge also subscribes to `/robot_config` (`RobotConfig`, TRANSIENT_LOCAL) which activates/deactivates it. There is currently no publisher for this topic in the repository: bridges start active and the robot connection is established by the WOZ when a robot is added on the `/robots` page.
+
+Sensor topics (`sensor/*`, `sonar/*`, `battery`, `audio/*` for NAO/Pepper; `joint_states`, `motor_states` for QTrobot) are documented in the sections below.
+
+---
+
+## Sensor Topics (NAO / Pepper)
+
+`nao_sensor.py` publishes live sensor data. All topics are relative to the node namespace, which is `{robot_type}_{last_ip_octet}` (e.g. `nao_46` for IP `192.168.x.46`).
+
+### List all sensor topics
+```bash
+ros2 topic list | grep -E "sensor|sonar|battery|audio"
+```
+
+### Touch buttons
+```bash
+ros2 topic echo /nao_46/sensor/chest          # chest button
+ros2 topic echo /nao_46/sensor/head_front
+ros2 topic echo /nao_46/sensor/head_middle
+ros2 topic echo /nao_46/sensor/head_rear
+ros2 topic echo /nao_46/sensor/bumper_left    # left foot bumper (NAO) / front-left base (Pepper)
+ros2 topic echo /nao_46/sensor/bumper_right
+ros2 topic echo /pepper_11/sensor/bumper_back # Pepper only — rear base bumper
+```
+
+### Sonar (ultrasonic distance)
+```bash
+ros2 topic echo /nao_46/sonar/left            # metres, 0 = no echo
+ros2 topic echo /nao_46/sonar/right
+```
+
+### Battery
+```bash
+ros2 topic echo /nao_46/battery               # 0.0 (empty) to 1.0 (full)
+```
+
+### Audio
+```bash
+ros2 topic echo /nao_46/audio/sound_detected          # True while sound is detected
+ros2 topic echo /nao_46/audio/localization/azimuth    # horizontal angle (rad), 0 = front
+ros2 topic echo /nao_46/audio/localization/elevation  # vertical angle (rad), 0 = horizontal
+ros2 topic echo /nao_46/audio/localization/confidence # 0.0 to 1.0
+```
+
+### Sensor topics reference
+
 | Topic | Type | Description |
 |-------|------|-------------|
-| `/robot_cmd` | `RobotCmd` | **Entry point** — send all commands here |
-| `/robot_cmd_validated` | `RobotCmd` | Internal — validated commands to bridges |
-| `/robot_config` | `RobotConfig` | Active robot type/version (TRANSIENT_LOCAL) |
-| `nao_reconnect` | `std_msgs/String` | Internal — woz_node publishes `naoqi_host:<ip>` to reconnect nao_bridge at runtime without restarting |
-| `robot_reconfig` | `std_msgs/String` | Internal — woz_node publishes `robot_type:robot_version` to update robot_detector at runtime |
-| `/speech` | `std_msgs/String` | NAO/Pepper speech fallback (when qi not available) |
-| `/joint_angles` | `JointAnglesWithSpeed` | NAO/Pepper joint fallback (when qi not available) |
-| `/cmd_vel` | `geometry_msgs/Twist` | Walking fallback (when qi not available) |
+| `sensor/chest` | `std_msgs/Bool` | Chest button pressed |
+| `sensor/head_front` | `std_msgs/Bool` | Head touch — front zone |
+| `sensor/head_middle` | `std_msgs/Bool` | Head touch — middle zone |
+| `sensor/head_rear` | `std_msgs/Bool` | Head touch — rear zone |
+| `sensor/bumper_left` | `std_msgs/Bool` | Left foot bumper (NAO) / front-left base bumper (Pepper) |
+| `sensor/bumper_right` | `std_msgs/Bool` | Right foot bumper (NAO) / front-right base bumper (Pepper) |
+| `sensor/bumper_back` | `std_msgs/Bool` | **Pepper only** — rear base bumper |
+| `sonar/left` | `std_msgs/Float32` | Left ultrasonic distance (m), 0 = no echo |
+| `sonar/right` | `std_msgs/Float32` | Right ultrasonic distance (m), 0 = no echo |
+| `battery` | `std_msgs/Float32` | Battery charge 0.0–1.0 |
+| `audio/sound_detected` | `std_msgs/Bool` | True while a sound is above the detection threshold |
+| `audio/localization/azimuth` | `std_msgs/Float32` | Sound azimuth (rad), 0 = front, positive = robot's left |
+| `audio/localization/elevation` | `std_msgs/Float32` | Sound elevation (rad), 0 = horizontal, positive = above |
+| `audio/localization/confidence` | `std_msgs/Float32` | Localization confidence 0.0–1.0 |
 
-> **Note:** `nao_reconnect` and `robot_reconfig` are retained for backwards compatibility with single-robot setups. In multi-robot WOZ mode, each `_RobotSlot` manages its own qi session directly — robot switching is handled by adding/removing slots on the `/robots` page rather than by republishing these topics.
+> **Namespace:** replace `nao_46` with your actual namespace (`{robot_type}_{last_ip_octet}`).  
+> **Poll rate:** 20 Hz by default; set `sensor_poll_hz` in the launch command to change it.  
+> **Sound sensitivity:** set `sound_sensitivity` (0.0–1.0) in the launch command to tune the detection threshold.
 
 ---
 
@@ -1348,18 +1437,29 @@ ros2 topic echo /nao_46/audio/localization/confidence # 0.0 to 1.0
 
 ## Custom Messages
 
-### RobotCmd.msg
+### ExecuteCommand.action
 ```
-string action        # speak | move | display | relax | stiffen | volume
+string action          # speak | move | display | relax | stiffen | volume
 string text
 string language
+string voice
+float32 value
 string motion_name
 float32 speed
+string image_path
 string emotion
+int32 duration_ms
 string led_name
 string color
-string image_path
-int32 duration_ms
+uint8 MODE_PARALLEL=0
+uint8 MODE_PREEMPT=1
+uint8 MODE_EXCLUSIVE=2
+int8 execution_mode
+---
+bool success           # result
+string message
+---
+string status          # feedback
 ```
 
 ### RobotConfig.msg
@@ -1469,21 +1569,24 @@ This section describes the source code structure of the package: what each file 
 ```
 ros2_robot_bridge/
 ├── ros2_robot_bridge/
-│   ├── base_bridge.py             # Abstract base for command bridges (shared ROS2 plumbing)
+│   ├── base_bridge.py             # Action-server base for command bridges (arbitration, emergency stop)
 │   ├── base_sensor.py             # Abstract base for sensor nodes (connect thread + poll timer)
-│   ├── robot_detector.py          # Configuration publisher
-│   ├── command_dispatcher.py      # Validation & dedup gateway
-│   ├── nao_bridge.py              # NAO / Pepper command executor
-│   ├── qt_bridge.py               # QTrobot command executor
-│   ├── nao_sensors.py             # NAO / Pepper sensor publisher (ALMemory polling via qi)
+│   ├── nao_bridge.py              # NAO / Pepper command executor (Action Server)
+│   ├── qt_bridge.py               # QTrobot command executor (Action Server)
+│   ├── nao_sensor.py              # NAO / Pepper sensor publisher (ALMemory polling via qi)
 │   ├── qt_sensor.py               # QTrobot sensor bridge (ROS1 → ROS2 via roslibpy)
 │   ├── woz_node.py                # Wizard-of-Oz Flask web interface node (multi-robot)
 │   ├── woz_states.py              # WOZ state machine (behaviors and auto-transitions)
-│   ├── nao_behavior_tables.py     # Pure-data tables: BEHAVIORS, GESTURES, QT_TO_NAO_* dicts
+│   ├── robot_discovery.py         # Network scan + mDNS discovery of robots for the /robots page
+│   ├── voices.py                  # Persistent voice/text data (woz_data.json in WOZ_DATA_DIR / XDG data dir)
+│   ├── story_parser.py            # Text preprocessing: phonetics, liaisons, gesture/voice tags
+│   ├── nao_tables.py              # Pure-data tables: GESTURES, BEHAVIORS, QT_TO_NAO_* dicts (NAO/Pepper)
+│   ├── qt_tables.py               # Pure-data tables: QT_MOTION_MAP, joint topics (QTrobot)
 │   ├── robot_bridge_template.py   # Starting point for new robot adapters (command bridge)
 │   └── robot_sensor_template.py   # Starting point for new robot sensor nodes
+├── action/
+│   └── ExecuteCommand.action      # Universal command goal/result/feedback
 ├── msg/
-│   ├── RobotCmd.msg               # Universal command message
 │   └── RobotConfig.msg            # Active robot description
 ├── woz_templates/                 # Flask HTML templates for the WOZ interface
 │   ├── robots.html                # Robot connection/selection page (landing page)
@@ -1506,45 +1609,18 @@ ros2_robot_bridge/
 │   └── blocks.js                  # Visual block programming editor
 └── launch/
     └── robot_bridge.launch.py     # Single launch file for all robots
-requirements.txt                   # pip dependencies (flask, roslibpy, pyopenssl, faster-whisper)
+run.command                        # Build + launch convenience script (macOS/Linux)
+requirements.txt                   # pip dependencies (flask, roslibpy, pyopenssl, av, faster-whisper, zeroconf)
 setup.sh                           # Bootstrap script for fresh Ubuntu 22.04 / Jetson systems
 ```
 
-### robot_detector.py
-
-**Role:** Publishes the active robot identity on the `/robot_config` latched topic.
-
-Reads two launch parameters (`robot_type`, `robot_version`), validates them against a list of known robots, then publishes a `RobotConfig` message. The topic uses `TRANSIENT_LOCAL` durability so any node that subscribes later (including bridges started in any order) always receives the latest config immediately without a re-publish.
-
-The node re-reads parameters every 2 seconds but only publishes when something actually changes — allowing runtime reconfiguration without flooding the bus.
-
-The node also subscribes to the `robot_reconfig` topic (format: `robot_type:robot_version`). When a message arrives it calls `set_parameters()` internally and immediately republishes — this is how the WOZ connect page switches robot type and version at runtime without restarting any node or using `ros2 param set` subprocesses.
-
-**Key data:** `VALID_VERSIONS` dict — the authoritative list of robot types and versions the system recognises.
-
----
-
-### command_dispatcher.py
-
-**Role:** Single validation and deduplication gateway between the user-facing `/robot_cmd` topic and the internal `robot_cmd_validated` topic consumed by the bridges.
-
-Responsibilities:
-- Drops commands if no robot config has been received yet, or if the robot is not marked ready.
-- Rejects unknown actions (`speak`, `move`, `display`, `relax`, `stiffen`, `volume` are valid).
-- Deduplicates: if the exact same command (all fields) arrives again within 1 second it is silently dropped. This makes it safe to publish with `--times 3` for DDS reliability without executing the action multiple times.
-- Prunes the dedup cache periodically so memory stays bounded.
-
-The dispatcher is intentionally **robot-agnostic** — it knows nothing about NAO or QTrobot specifics.
-
----
-
 ### nao_bridge.py
 
-**Role:** Translates validated `RobotCmd` messages into NAOqi service calls for **NAO** (v5/v6) and **Pepper** (v1/v1.8/v2) via the `qi` Python SDK.
+**Role:** Executes `ExecuteCommand` action goals as NAOqi service calls for **NAO** (v5/v6) and **Pepper** (v1/v1.8/v2) via the `qi` Python SDK.
 
 #### Connection lifecycle
 
-On receiving an active `RobotConfig`, the node opens a `qi.Session` in a background thread and acquires proxies for six services: `ALRobotPosture`, `ALLeds`, `ALMotion`, `ALTextToSpeech`, `ALBehaviorManager`, and `ALAudioDevice`. If the `qi` SDK is not installed the node falls back to publishing on ROS topics (`/speech`, `/joint_angles`, `/cmd_vel`).
+When the WOZ connects the robot from the `/robots` page (or a matching `RobotConfig` activates the node), it opens a `qi.Session` in a background thread and acquires proxies for six services: `ALRobotPosture`, `ALLeds`, `ALMotion`, `ALTextToSpeech`, `ALBehaviorManager`, and `ALAudioDevice`. If the `qi` SDK is not installed the node falls back to publishing on ROS topics (`/speech`, `/joint_angles`, `/cmd_vel`).
 
 A 60-second keepalive timer calls `ALTextToSpeech.getLanguage()` to prevent the NAOqi TCP connection from closing after long idle periods. If the ping fails, a reconnect thread retries `_connect_qi` up to 5 times with exponential backoff (5 s, 10 s, 15 s, 20 s, 25 s). A `threading.Lock` ensures at most one reconnect thread runs at a time.
 
@@ -1579,16 +1655,20 @@ All gesture and behavior calls run in daemon threads so the ROS spin loop is nev
 
 ---
 
-### nao_behavior_tables.py
+### nao_tables.py
 
 **Role:** Pure-data module shared by `nao_bridge.py` and `woz_node.py`. Contains no ROS or qi imports so it can be loaded in any process without triggering SDK import failures.
 
 | Dict | Contents |
 |------|----------|
-| `BEHAVIORS` | ~391 entries mapping short names → installed NAOqi behavior paths (`animations/Stand/...`) |
-| `GESTURES` | ~50 named joint-angle sequences executed via `ALMotion.angleInterpolationWithSpeed()`. Dict-type gestures have `init`/`loop`/`cleanup` phases. |
-| `QT_TO_NAO_BEHAVIOR` | Maps QTrobot gesture paths to `BEHAVIORS` keys |
-| `QT_TO_NAO_MOTION` | Maps QTrobot gesture paths to `GESTURES` keys (`None` = silently skip) |
+| `BEHAVIORS` | 391 entries mapping short names → installed NAOqi behavior paths (`animations/Stand/...`) |
+| `GESTURES` | 43 named joint-angle sequences executed via `ALMotion.angleInterpolationWithSpeed()`. Dict-type gestures have `init`/`loop`/`cleanup` phases. |
+| `QT_TO_NAO_BEHAVIOR` | 45 entries — maps QTrobot gesture paths to `BEHAVIORS` keys |
+| `QT_TO_NAO_MOTION` | 128 entries — maps QTrobot gesture paths to `GESTURES` keys (`None` = silently skip) |
+| `BEHAVIOR_FALLBACKS` | 46 entries — gesture fallbacks when a behavior pack is not installed on the robot |
+| `POSTURE_NAMES` / `WALK_CMDS` | Posture names (`goToPosture`) and walk commands (`moveToward`) |
+| `LED_GROUPS_NAO` / `LED_GROUPS_PEPPER` / `LED_COLOR_NAMES` | LED group tables per platform and named colors |
+| `LANG_MAP` / `EMOTION_LEDS` | Language codes and emotion → LED color mapping |
 
 `GESTURES["applause"]` is aliased to `GESTURES["clapping"]` so `applause` degrades gracefully on NAOs that don't have the `Applause_1` behavior pack installed.
 
@@ -1601,46 +1681,37 @@ All gesture and behavior calls run in daemon threads so the ROS spin loop is nev
 #### Multi-robot architecture
 
 Each connected robot is represented by a `_RobotSlot` instance that owns:
-- A `qi.Session` and six service proxies (same set as `nao_bridge.py`)
+- A dedicated bridge node (`nao_bridge.py` / `qt_bridge.py`) spawned under namespace `/{robot_type}_{last_ip_octet}`, which opens the robot connection (`qi.Session` or rosbridge WebSocket)
+- An `ActionClient` bound to that bridge's `/<ns>/execute_command` action server — every command from the UI is sent as an `ExecuteCommand` goal through it
 - An independent login state and child/therapist name
 - A per-slot URL namespace `/r/<rid>/...`
 
 Slots are created via `WozNode.add_robot()` (called from the `/robots` POST handler) and removed via `remove_robot()`. A `threading.Lock` protects the `_robots` dict. The `/robots/status` endpoint returns the live slot list as JSON.
 
-#### Motion resolution in `_RobotSlot._do_move`
+#### Motion resolution
 
-Runs in a daemon thread. Resolution order:
-
-1. **`_SLOT_POSTURES`** — `ALRobotPosture.goToPosture()` (stand, sit, …)
-2. **`_SLOT_WALK`** — `ALMotion.moveToward()` (walk_forward, stop, …)
-3. **`Joint:angle,...`** format — raw joint control via `ALMotion.setAngles()`
-4. **`_NAO_BEHAVIORS`** — `ALBehaviorManager.runBehavior()` via `nao_behavior_tables`
-5. **`QT_TO_NAO_BEHAVIOR` / `QT_TO_NAO_MOTION`** — QTrobot path translation, then BEHAVIORS lookup
-6. **Last resort** — `isBehaviorInstalled()` + `runBehavior()` for raw paths
-7. **`_NAO_GESTURES`** — joint-angle step sequences from `nao_behavior_tables.GESTURES`
-
-If a behavior fails with "not installed", execution falls through to the GESTURES check automatically. All errors are logged at WARNING level.
+Motion commands are resolved by the bridge's `do_move()` (see `nao_bridge.py` below), not by the slot. The slot only builds the goal (`action`, `motion_name`, `speed`, `execution_mode`) and sends it on the action server — optionally waiting for the result, which is how the block-program executor sequences EXCLUSIVE goals.
 
 #### TTS and state machine
 
-Button presses send a state name to `/r/<rid>/woz`. The slot looks up the state in `woz_states.py`, strips QTrobot-specific markup, and dispatches `speak`/`move`/`display` commands directly via qi (bypassing the ROS2 topic pipeline). Auto-transitions use a per-slot timer that can be cancelled by any new button press.
+Button presses send a state name to `/r/<rid>/woz`. The slot looks up the state in `woz_states.py`, strips robot-specific TTS markup, applies `story_parser.convertir_texte()` to the speech text (phonetics, liaisons, gesture/voice tags), and dispatches `speak`/`move`/`display` goals on the action server. Auto-transitions use a per-slot timer that can be cancelled by any new button press.
 
 ---
 
 ### qt_bridge.py
 
-**Role:** Translates validated `RobotCmd` messages into QTrobot ROS1 calls forwarded over a **rosbridge** WebSocket using `roslibpy`.
+**Role:** Executes `ExecuteCommand` action goals as QTrobot ROS1 calls forwarded over a **rosbridge** WebSocket using `roslibpy`.
 
 #### Connection lifecycle
 
-On receiving an active `RobotConfig`, the node creates a `roslibpy.Ros` client and connects to the QTrobot's rosbridge server. Once connected (`_on_connected`), the node:
+When the WOZ connects the robot from the `/robots` page (or a matching `RobotConfig` activates the node), it creates a `roslibpy.Ros` client and connects to the QTrobot's rosbridge server. Once connected (`_on_connected`), the node:
 - Logs all available topics and QT-related services (for debugging).
 - Subscribes to `/qt_robot/joints/state` to cache current joint positions (used as fallback values when building `Float64MultiArray` commands for joint groups).
 - Calls `/qt_robot/gesture/list` to log available gestures at startup.
 - Calls `/qt_robot/motors/home` to bring the robot to its home position.
 - Pre-advertises all joint command topics so the first publish is instant.
 
-#### Motion routing in `_on_cmd`
+#### Motion routing in `do_move`
 
 1. **`Joint:angle,...`** format — split by joint prefix (`Head`, `Left`, `Right`) and dispatched to the three joint command topics as `std_msgs/Float64MultiArray` in fixed positional order (defined in `QT_JOINT_ORDER`). NAO joint names (`LShoulderPitch` etc.) are automatically translated to QTrobot names (`LeftShoulderPitch`).
 2. **`QT_MOTION_MAP`** lookup — maps universal/NAO names to QTrobot gesture names. Values starting with `@` are absolute paths (e.g. `@univ-paris8-2/Gifle` → the custom university package); all other values are prefixed with `QT/` (e.g. `hi` → `QT/hi`). `None` = skip silently.
@@ -1681,7 +1752,7 @@ Subclasses implement `connect()` (required), `disconnect()` (optional cleanup), 
 
 ---
 
-### nao_sensors.py
+### nao_sensor.py
 
 **Role:** Polls NAO / Pepper sensor data from ALMemory and publishes it as ROS2 topics.
 
