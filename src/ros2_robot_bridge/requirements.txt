@@ -4,4 +4,3 @@ pyopenssl>=23.0
 av<19
 faster-whisper>=1.0
 zeroconf>=0.38
-reachy-mini>=1.0
