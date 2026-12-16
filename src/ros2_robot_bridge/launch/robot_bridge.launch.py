@@ -50,11 +50,12 @@ def _make_bridge_nodes(host, robot_type):
                     name="qt_bridge", namespace=ns, output="screen",
                     ros_arguments=["--log-level", L("log_level")],
                     parameters=[{"qt_host": host, "qt_port": L("qt_port")}])
-    if robot_type == "reachy":
-        return Node(package="ros2_robot_bridge", executable="reachy_node.py",
-                    name="reachy_bridge", namespace=ns, output="screen",
-                    ros_arguments=["--log-level", L("log_level")],
-                    parameters=[{"reachy_host": host, "reachy_port": L("reachy_port")}])
+    # EXPERIMENTAL
+    # if robot_type == "reachy":
+    #     return Node(package="ros2_robot_bridge", executable="reachy_node.py",
+    #                 name="reachy_bridge", namespace=ns, output="screen",
+    #                 ros_arguments=["--log-level", L("log_level")],
+    #                 parameters=[{"reachy_host": host, "reachy_port": L("reachy_port")}])
     return Node(package="ros2_robot_bridge", executable="nao_bridge.py",
                 name="nao_bridge", namespace=ns, output="screen",
                 ros_arguments=["--log-level", L("log_level")],
@@ -120,10 +121,11 @@ def generate_launch_description() -> LaunchDescription:
                               description="IP address of QTrobot rosbridge"),
         DeclareLaunchArgument("qt_port",        default_value="9090",
                               description="rosbridge port on QTrobot side"),
-        DeclareLaunchArgument("reachy_host",    default_value="",
-                              description="IP address or mDNS name of the Reachy Mini robot"),
-        DeclareLaunchArgument("reachy_port",    default_value="8000",
-                              description="Daemon port on the Reachy Mini side"),
+        # EXPERIMENTAL
+        # DeclareLaunchArgument("reachy_host",    default_value="",
+        #                       description="IP address or mDNS name of the Reachy Mini robot"),
+        # DeclareLaunchArgument("reachy_port",    default_value="8000",
+        #                       description="Daemon port on the Reachy Mini side"),
         DeclareLaunchArgument("queue_commands",   default_value="false",
                               description="Buffer commands for sequential execution"),
         DeclareLaunchArgument("sensor_poll_hz",   default_value="20.0",

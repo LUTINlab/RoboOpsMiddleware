@@ -23,10 +23,12 @@ _MAX_WORKERS = 128
 _PORTS = [
     (9559, 'nao'),
     (9090, 'qtrobot'),
-    (8000, 'reachy'),
+    # EXPERIMENTAL
+    # (8000, 'reachy'),
 ]
 
-_REACHY_MDNS_TYPE = '_reachy-mini._tcp.local.'
+# EXPERIMENTAL
+# _REACHY_MDNS_TYPE = '_reachy-mini._tcp.local.'
 
 try:
     from zeroconf import ServiceBrowser, Zeroconf
@@ -174,11 +176,11 @@ def _probe(ip: str, port: int, robot_type: str) -> dict | None:
         version = ''
         if port == 9559 and robot_type == 'nao':
             robot_type, version = _detect_naoqi_type_and_version(ip, name)
-        elif robot_type == 'reachy':
-            body = _http_fetch(ip, port).lower()
-            if b'reachy' not in body:
-                return None
-            version = 'mini_wireless' if b'wireless' in body else ''
+        # elif robot_type == 'reachy':
+        #     body = _http_fetch(ip, port).lower()
+        #     if b'reachy' not in body:
+        #         return None
+        #     version = 'mini_wireless' if b'wireless' in body else ''
         return {'ip': ip, 'port': port, 'robot_type': robot_type, 'name': name, 'version': version}
     except Exception:
         return None
@@ -218,7 +220,8 @@ class RobotDiscovery:
         if _HAS_ZEROCONF:
             self._zc = Zeroconf()
             ServiceBrowser(self._zc, '_naoqi._tcp.local.', self)
-            ServiceBrowser(self._zc, _REACHY_MDNS_TYPE, self)
+            # EXPERIMENTAL
+            # ServiceBrowser(self._zc, _REACHY_MDNS_TYPE, self)
         threading.Thread(target=self._scan_loop, daemon=True).start()
 
     def stop(self):
@@ -236,32 +239,36 @@ class RobotDiscovery:
             ip = str(ipaddress.ip_address(info.addresses[0]))
         except Exception:
             return
-        if str(type_).lower().startswith('_reachy-mini'):
-            entry = self._reachy_mdns_entry(info, ip)
-        else:
-            server = (info.server or ip).rstrip('.')
-            entry = {'ip': ip, 'port': info.port,
-                     'robot_type': 'pepper' if 'pepper' in server.lower() else 'nao',
-                     'name': server, 'source': 'mdns', 'version': ''}
+        # EXPERIMENTAL
+        # if str(type_).lower().startswith('_reachy-mini'):
+        #     entry = self._reachy_mdns_entry(info, ip)
+        # else:
+        # indent
+        server = (info.server or ip).rstrip('.')
+        entry = {'ip': ip, 'port': info.port,
+                 'robot_type': 'pepper' if 'pepper' in server.lower() else 'nao',
+                 'name': server, 'source': 'mdns', 'version': ''}
+        # end indent
         with self._lock:
             self._mdns[name] = entry
 
-    def _reachy_mdns_entry(self, info, ip: str) -> dict:
-        """Entrée Reachy Mini depuis les propriétés mDNS du daemon (robot_name, model)."""
-        props = {}
-        for key, value in (getattr(info, 'properties', None) or {}).items():
-            key_s = key.decode() if isinstance(key, bytes) else str(key)
-            if isinstance(value, bytes):
-                value = value.decode('utf-8', 'ignore')
-            elif value is not None:
-                value = str(value)
-            props[key_s.lower()] = value
-        model = props.get('model', '').lower()
-        version = 'mini_wireless' if 'wireless' in model else 'mini_lite'
-        name = (props.get('robot_name') or (info.server or ip).rstrip('.'))
-        name = name.removesuffix('.local').rstrip('.')
-        return {'ip': ip, 'port': info.port or 8000, 'robot_type': 'reachy',
-                'name': name, 'version': version, 'source': 'mdns'}
+    # EXPERIMENTAL
+    # def _reachy_mdns_entry(self, info, ip: str) -> dict:
+    #     """Entrée Reachy Mini depuis les propriétés mDNS du daemon (robot_name, model)."""
+    #     props = {}
+    #     for key, value in (getattr(info, 'properties', None) or {}).items():
+    #         key_s = key.decode() if isinstance(key, bytes) else str(key)
+    #         if isinstance(value, bytes):
+    #             value = value.decode('utf-8', 'ignore')
+    #         elif value is not None:
+    #             value = str(value)
+    #         props[key_s.lower()] = value
+    #     model = props.get('model', '').lower()
+    #     version = 'mini_wireless' if 'wireless' in model else 'mini_lite'
+    #     name = (props.get('robot_name') or (info.server or ip).rstrip('.'))
+    #     name = name.removesuffix('.local').rstrip('.')
+    #     return {'ip': ip, 'port': info.port or 8000, 'robot_type': 'reachy',
+    #             'name': name, 'version': version, 'source': 'mdns'}
 
     def remove_service(self, zc, type_, name):
         with self._lock:
