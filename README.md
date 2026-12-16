@@ -1,6 +1,6 @@
 # ros2_robot_bridge
 
-Universal ROS2 command interface for heterogeneous robots. Publish a single `RobotCmd` message — the bridge automatically routes it to the active robot using the correct protocol.
+Universal ROS2 command interface for heterogeneous robots. Publish a single goal on the ExecuteCommand action — the bridge automatically routes it to the active robot using the correct protocol.
 
 Currently supported: **NAO** (v5/v6, NAOqi ≥ 2.1.4), **Pepper** (v1/v1.8/v2, NAOqi ≥ 2.5), and **QTrobot QT1/QT2** (via rosbridge/roslibpy).
 
@@ -9,16 +9,17 @@ Currently supported: **NAO** (v5/v6, NAOqi ≥ 2.1.4), **Pepper** (v1/v1.8/v2, N
 ## Architecture
 
 ```
-/robot_cmd  →  command_dispatcher  →  /robot_cmd_validated  →  nao_bridge   →  NAO / Pepper robot
-                                                             →  qt_bridge    →  QTrobot
+WOZ web UI (woz_node — Flask)
+  └─ ActionClient (1 per connected robot)
+       └─ /<robot_namespace>/execute_command   (action ExecuteCommand)
+            ├─ nao_bridge    (Action Server) ─→ NAO / Pepper   (NAOqi via qi)
+            ├─ qt_bridge     (Action Server) ─→ QTrobot        (rosbridge/roslibpy)
 
-robot_detector  →  /robot_config  (TRANSIENT_LOCAL, describes the active robot)
-
-nao_sensors  →  sensor/*, sonar/*, battery, audio/*   (NAO / Pepper — polls ALMemory via qi)
-qt_sensor    →  joint_states, motor_states             (QTrobot — bridges ROS1 topics via roslibpy)
+nao_sensor  →  sensor/*, sonar/*, battery, audio/*   (NAO / Pepper — ALMemory via qi, param sensors:=true)
+qt_sensor   →  joint_states, motor_states             (QTrobot — ROS1 → ROS2 via roslibpy)
 ```
 
-The user always publishes to `/robot_cmd`. The dispatcher validates the command against the active robot config and forwards it. Each bridge translates the universal message into robot-specific calls. Sensor nodes run independently and publish live robot data regardless of which commands are being sent.
+The user always publishes to `/ns/execute_command`. The dispatcher validates the command against the active robot config and forwards it. Each bridge translates the universal message into robot-specific calls. Sensor nodes run independently and publish live robot data regardless of which commands are being sent.
 
 ---
 

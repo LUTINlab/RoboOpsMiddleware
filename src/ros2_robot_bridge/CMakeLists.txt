@@ -9,7 +9,6 @@ find_package(rosidl_default_generators REQUIRED)
 find_package(action_msgs REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
-  "msg/RobotCmd.msg"
   "msg/RobotConfig.msg"
   "action/ExecuteCommand.action"
   DEPENDENCIES std_msgs action_msgs

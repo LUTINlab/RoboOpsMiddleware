@@ -30,7 +30,7 @@ from rclpy.callback_groups import ReentrantCallbackGroup
 
 from std_srvs.srv import Trigger
 
-from ros2_robot_bridge.msg import RobotCmd, RobotConfig
+from ros2_robot_bridge.msg import RobotConfig
 from ros2_robot_bridge.voices import voice_tags
 from ros2_robot_bridge.action import ExecuteCommand
 
@@ -333,6 +333,9 @@ class RobotBridge(Node, ABC):
                 f"[ACTION] Rejected {action}: bridge inactive"
             )
             return GoalResponse.REJECT
+        if not getattr(self, "connected", True):
+            self.get_logger().warning(f"[ACTION] Rejected {
+                action}, robot not connected")
 
         mode = int(goal_request.execution_mode)
         if mode not in (PARALLEL, PREEMPT, EXCLUSIVE):
@@ -608,12 +611,6 @@ class RobotBridge(Node, ABC):
     # ------------------------------------------------------------------
     # Legacy dispatcher
     # ------------------------------------------------------------------
-
-    def _on_cmd(self, msg: RobotCmd):
-        if not self._active:
-            return
-        self.dispatch(msg)
-        self._after_cmd(msg)
 
     def dispatch(self, req):
         """

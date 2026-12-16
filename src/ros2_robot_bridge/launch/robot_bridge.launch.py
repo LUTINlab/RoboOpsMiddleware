@@ -66,13 +66,12 @@ def _make_nodes(context, *args, **kwargs):
     L = LaunchConfiguration
     nao_hosts = _split(L("naoqi_host").perform(context))
     qt_hosts = _split(L("qt_host").perform(context))
-    reachy_hosts = _split(L("reachy_host").perform(context))
+    # reachy_hosts = _split(L("reachy_host").perform(context))
     woz_enabled = L("woz").perform(context).lower() == "true"
     sensors_enabled = L("sensors").perform(context).lower() == "true"
 
     robots = [(h, "nao") for h in nao_hosts] + [(h, "qtrobot")
-                                                for h in qt_hosts] + \
-        [(h, "reachy") for h in reachy_hosts]
+                                                for h in qt_hosts]
     nodes = []
     if not woz_enabled:
         for host, robot_type in robots:
@@ -90,8 +89,8 @@ def _make_nodes(context, *args, **kwargs):
             params["naoqi_hosts"] = nao_hosts
         if qt_hosts:
             params["qt_hosts"] = qt_hosts
-        if reachy_hosts:
-            params["reachy_hosts"] = reachy_hosts
+        # if reachy_hosts:
+        #     params["reachy_hosts"] = reachy_hosts
 
         nodes.append(Node(
             package="ros2_robot_bridge", executable="woz_node.py",
