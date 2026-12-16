@@ -1,12 +1,11 @@
 """
-robot_discovery.py — Network discovery for NAO/Pepper/QT/Reachy robots.
+robot_discovery.py — Network discovery for NAO/Pepper/QT.
 
 Strategy:
-  1. mDNS/Bonjour (zeroconf) — instant when robots broadcast (NAOqi and
-     Reachy Mini daemons both advertise a service).
+  1. mDNS/Bonjour (zeroconf) — instant when robots broadcast (NAOqi advertises
+     a service).
   2. Port-scan fallback — scans the local /24 subnet for open NAOqi (9559),
-     QT (9090) and Reachy Mini daemon (8000) ports. The Reachy probe checks
-     the HTTP answer so any other service listening on 8000 is rejected.
+     QT (9090).
      Runs once at startup and every SCAN_INTERVAL seconds.
 
 Thread-safe; call start() once, read .robots at any time.

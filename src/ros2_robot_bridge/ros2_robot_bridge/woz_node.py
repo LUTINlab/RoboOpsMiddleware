@@ -745,7 +745,6 @@ class WozNode(Node):
             (non bloquant)
             robot_type : 'nao' (ou 'pepper') -> NaoBridge,
                          'qtrobot' -> QTBridge,
-                         'reachy' -> ReachyBridge
             Le namespace est déduit du dernier octet de l'IP
         """
 
