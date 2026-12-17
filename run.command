@@ -20,7 +20,7 @@ source .venv/bin/activate
 
 
 
-if [[ -v $WOZ_DATA_DIR ]]; then
+if [[ -z $WOZ_DATA_DIR ]]; then
 	if [[ -n $TERMUX_VERSION ]]; then
 		mkdir -p /sdcard/Documents/woz
 		WOZ_DATA_DIR="/sdcard/Documents/woz"

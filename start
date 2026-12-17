@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+
+# Dossier du script, pour pouvoir le lancer depuis n'importe où
+WS=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+LOG=$WS/log.txt
+PORT=5555
+PID_FILE=/tmp/roboops.pid
+IP=$(hostname -I 2>/dev/null | awk '{print $1}')
+URL=https://${IP:-127.0.0.1}:$PORT
+
+# TERMUX_VERSION peut manquer dans le proot : on teste aussi le dossier de Termux
+in_termux() {
+	[[ -n ${TERMUX_VERSION:-} || -d /data/data/com.termux ]]
+}
+
+open_url() {
+	in_termux || return 0
+	local opener
+	opener=$(command -v termux-open-url || echo /data/data/com.termux/files/usr/bin/termux-open-url)
+	"$opener" "$URL" || echo "Impossible d'ouvrir le navigateur, va sur $URL"
+}
+
+is_running() {
+	[ -f "$PID_FILE" ] || return 1
+	local pid; pid=$(cat "$PID_FILE")
+	kill -0 "$pid" 2>/dev/null && ps -p "$pid" -o args= | grep -q "ros2 launch"
+}
+
+[ -f "$WS/install/setup.bash" ] || { echo "Erreur : workspace non compilé ($WS/install/setup.bash introuvable)"; exit 1; }
+
+if is_running; then
+	echo "Déjà lancé (PID : $(cat "$PID_FILE") - URL : $URL)"
+	open_url
+	exit 0
+fi
+
+pkill -f "install/ros2_robot_bridge/lib" # nettoie les noeuds orphelins
+
+if [[ -z ${WOZ_DATA_DIR:-} ]]; then
+	if in_termux; then
+		WOZ_DATA_DIR=/sdcard/Documents/woz
+	else
+		WOZ_DATA_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/woz
+	fi
+fi
+export WOZ_DATA_DIR
+mkdir -p "$WOZ_DATA_DIR" || { echo "Erreur : impossible de créer $WOZ_DATA_DIR"; exit 1; }
+
+source /opt/ros/jazzy/setup.bash
+source "$WS/install/setup.bash"
+source "$WS/.venv/bin/activate"
+
+setsid nohup ros2 launch ros2_robot_bridge robot_bridge.launch.py woz:=true >"$LOG" 2>&1 </dev/null &
+PID=$!
+echo "$PID" > "$PID_FILE"
+
+ready=false
+for _ in $(seq 60); do
+	if (exec 3<>/dev/tcp/127.0.0.1/$PORT) 2>/dev/null; then
+		ready=true
+		break
+	fi
+	if ! kill -0 "$PID" 2>/dev/null; then
+		echo "Erreur : le lancement a échoué. Fin du log :"
+		tail -n 20 "$LOG"
+		rm -f "$PID_FILE"
+		exit 1
+	fi
+	sleep 1
+done
+
+echo "PID : $PID - Interface web sur $URL"
+if $ready; then
+	open_url
+else
+	echo "Le port $PORT ne répond pas après 60 s, voir $LOG"
+fi
+
+# Sous proot, tout est tué quand la session se ferme : on reste attaché
+if in_termux; then
+	echo "Laisse cette session ouverte. Utilise stop pour arrêter."
+	wait "$PID"
+fi

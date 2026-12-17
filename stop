@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+
+PID_FILE=/tmp/roboops.pid
+
+is_running() {
+	[ -f "$PID_FILE" ] || return 1
+	local pid; pid=$(cat "$PID_FILE")
+	kill -0 "$pid" 2>/dev/null && ps -p "$pid" -o args= | grep -q "ros2 launch"
+}
+
+if ! is_running; then
+	echo "Rien à arrêter"
+	rm -f "$PID_FILE"
+	exit 0
+fi
+
+PID=$(cat "$PID_FILE")
+kill -INT -- "-$PID" 2>/dev/null
+
+# Laisse 10 s aux noeuds pour s'arrêter proprement, puis force
+for _ in $(seq 10); do
+	kill -0 -- "-$PID" 2>/dev/null || break
+	sleep 1
+done
+kill -TERM -- "-$PID" 2>/dev/null
+pkill -f "install/ros2_robot_bridge/lib"
+
+rm -f "$PID_FILE"
+echo "Terminé."
