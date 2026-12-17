@@ -6,10 +6,6 @@ URL=https://$(hostname -I |awk '{print $1}'):$PORT
 
 
 source /opt/ros/jazzy/setup.bash
-source install/setup.bash
-source .venv/bin/activate
-
-
 
 unamestr=$(uname)
 if [ $unamestr = "Darwin" ]; then
@@ -17,6 +13,12 @@ if [ $unamestr = "Darwin" ]; then
 else
 	colcon build --packages-select ros2_robot_bridge
 fi
+
+source install/setup.bash
+source .venv/bin/activate
+
+
+
 
 if [[ -v $WOZ_DATA_DIR ]]; then
 	if [[ -n $TERMUX_VERSION ]]; then
@@ -27,7 +29,7 @@ if [[ -v $WOZ_DATA_DIR ]]; then
 	fi
 fi
 
-$(ros2 launch ros2_robot_bridge robot_bridge.launch.py woz:=$WOZ)
+ros2 launch ros2_robot_bridge robot_bridge.launch.py woz:=$WOZ &disown
 
 if [[ -n $TERMUX_VERSION ]]; then
 	termux-open-url $URL
