@@ -121,7 +121,7 @@ class RobotSession:
 
     Regroupe tout ce qui est propre à UN robot :
     - bridge : l'adaptateur ROS2 vers NaoQi (NaoBridge) ou ROS1 (QTBridge),
-               sert à piloter le robot. 
+               sert à piloter le robot.
     - action_client : le client de l'action ROS2 /<ns>/execute_command tout ce
                       que l'interface WOZ déclenche passe par un goal sur cette
                       action, de même que le controle des robots par CLI ros2
@@ -273,11 +273,11 @@ class RobotSession:
             Envoie une commande au bridge du robot visé.
 
             mode : PARALLEL / PREEMPT / EXCLUSIVE (politique côté bridge).
-            wait : True  → bloque jusqu'au résultat et lève si rejeté / échoué 
+            wait : True  → bloque jusqu'au résultat et lève si rejeté / échoué
                    / annulé.
                    False → fire-and-forget ; rejets et échecs sont seulement
                    loggés.
-            stop : Event optionnel ; s'il est posé pendant l'attente, le goal 
+            stop : Event optionnel ; s'il est posé pendant l'attente, le goal
                    est annulé.
         """
 
@@ -625,7 +625,7 @@ class WozNode(Node):
     """
         Noeud ROS2 hébergeant l'interface web Wizard-of-Oz
 
-        Crée une RobotSession par robot connecté, et ajoutes les bridges au 
+        Crée une RobotSession par robot connecté, et ajoutes les bridges au
         MultiThreadedExecutor.
         Sert l'interface WOZ (Flask, HTTPS si pyopenssl est présent) dans un
         thread daemon.
@@ -650,6 +650,25 @@ class WozNode(Node):
         self.declare_parameter('woz_host', '0.0.0.0')
         self.declare_parameter('woz_port', 5555)
         self.declare_parameter('language', 'fr-FR')
+
+        self.declare_parameter('whisper', True)
+        self._whisper = self.get_parameter('whisper').value
+
+        try:
+            import av
+            av_info = f"av={av.__version__} ({av.__file__})"
+        except ImportError:
+            av_info = "av=absent"
+        if not self._whisper:
+            whisper_info = "désactivé (whisper:=false)"
+        else:
+            try:
+                import faster_whisper
+                whisper_info = faster_whisper.__version__
+            except ImportError:
+                whisper_info = "demandé mais absent — pip install faster-whisper"
+        self.get_logger().info(
+            f"[WOZ] python={sys.executable} {av_info} faster_whisper={whisper_info}")
 
         # Robots ajoutés au lancement, passé en argument de ros2 launch ...
         self.declare_parameter('naoqi_hosts', Parameter.Type.STRING_ARRAY)
@@ -703,8 +722,8 @@ class WozNode(Node):
 
         threading.Thread(target=self._run_flask, args=(
             host, port), daemon=True).start()
-        threading.Thread(target=_get_whisper, daemon=True).start()
-
+        if self._whisper:
+            threading.Thread(target=_get_whisper, daemon=True).start()
         from ros2_robot_bridge.robot_discovery import _local_ips
         _ips = _local_ips() if host == '0.0.0.0' else [host]
         display_host = _ips[0] if _ips else host
@@ -1171,6 +1190,10 @@ def _register_routes(app: 'Flask', node: WozNode):
 
     @app.route('/r/<int:rid>/woz_transcribe', methods=['POST'])
     def robot_transcribe(rid):
+        if not node._whisper:
+            return jsonify({
+                'error': 'reconnaissance vocale désactivée — relancez avec whisper:=true'
+            }), 503
         session = node.get_robot(rid)
         if session is None:
             return jsonify({'error': 'robot not connected'}), 404

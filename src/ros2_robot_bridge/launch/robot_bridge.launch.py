@@ -83,7 +83,8 @@ def _make_nodes(context, *args, **kwargs):
             "woz_port": L("woz_port"),
             "language": L("woz_language"),
             "sensors": L("sensors"),
-            "sound_sensitivity": L("sound_sensitivity")
+            "sound_sensitivity": L("sound_sensitivity"),
+            "whisper": L("whisper")
         }
         if nao_hosts:
             params["naoqi_hosts"] = nao_hosts
@@ -140,6 +141,8 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument("woz_language", default_value="fr-FR",
                               description="TTS language code for WOZ speech commands"),
         DeclareLaunchArgument("sensors", default_value="false",
-                              description="Launch sensor nodes")
+                              description="Launch sensor nodes"),
+        DeclareLaunchArgument("whisper", default_value="false",
+                              description="Load faster-whisper in the WOZ node"),
     ]
     return LaunchDescription(args + [OpaqueFunction(function=_make_nodes)])
